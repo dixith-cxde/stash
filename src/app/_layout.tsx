@@ -11,6 +11,8 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { db } from '@/db/client';
 import { repairFileSizes } from '@/db/repo';
 import { CaptureListener } from '@/features/capture/CaptureListener';
+import { NotificationTaps } from '@/features/feeds/NotificationTaps';
+import { syncFeedTask } from '@/features/feeds/notify';
 import { LockScreen } from '@/features/lock/LockScreen';
 import { processPreviewQueue } from '@/features/preview/fetchPreview';
 import { installNavGuard } from '@/lib/navGuard';
@@ -50,6 +52,7 @@ function ThemedStack() {
     <ThemeProvider value={navTheme}>
       <StatusBar style={dark ? 'light' : 'dark'} />
       <CaptureListener />
+      <NotificationTaps />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.surface }, animation: 'none' }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="capture" options={TRANSITION_SCREEN} />
@@ -89,6 +92,8 @@ export default function RootLayout() {
     if (success) {
       void processPreviewQueue(true);
       void repairFileSizes();
+      // Keeps the opt-in new-posts check registered (or not) to match Settings.
+      void syncFeedTask().catch(() => {});
     }
   }, [success, error]);
 

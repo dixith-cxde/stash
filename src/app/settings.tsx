@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useMemo, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDbQuery } from '@/db/hooks';
 import { listFeeds } from '@/db/repo';
 import { exportHtml, exportJson, importBackup } from '@/features/backup/backup';
+import { askNotificationPermission, syncFeedTask } from '@/features/feeds/notify';
 import { authenticate, canLock } from '@/features/lock/lock';
 import { MarkdownView } from '@/features/notes/MarkdownView';
 import { useTotals } from '@/features/stash/queries';
@@ -19,7 +20,7 @@ import { MotionSpec } from '@/motion/tokens';
 import { usePressMorph } from '@/motion/usePressMorph';
 import { type Corners4, cornerStyle, useSelection } from '@/motion/useSelection';
 import { LoadingIndicator } from '@/shapes/LoadingIndicator';
-import { type ColorSource, type LockAfter, type ThemeMode, useSettings } from '@/state/settings';
+import { type ColorSource, type FeedNotifyHours, type LockAfter, type ThemeMode, useSettings } from '@/state/settings';
 import { useAppTheme } from '@/theme/AppTheme';
 import type { IconName } from '@/theme/icons';
 import { DEFAULT_SEED, expressivePalette, SEED_COLORS } from '@/theme/palette';
@@ -156,6 +157,10 @@ function Settings() {
           trailing={<Switch value={s.readerMode} onValueChange={s.setReaderMode} decorative />}
         />
         <Row icon="rssFeed" title="Check feeds" supporting="When you open Feeds, at most every 3 hours" index={1} count={2} />
+      </Section>
+
+      <Section title="Notifications">
+        <FeedNotifyRows />
       </Section>
 
       <Section title="Privacy">
@@ -301,6 +306,102 @@ function AppLockRows() {
           </View>
         </Row>
       )}
+    </>
+  );
+}
+
+const NOTIFY_HOURS_ITEMS: GroupItem<`${FeedNotifyHours}`>[] = [
+  { key: '2', label: '2 h' },
+  { key: '4', label: '4 h' },
+  { key: '8', label: '8 h' },
+  { key: '12', label: '12 h' },
+];
+
+/**
+ * "New post notifications" (opt-in, off by default): a background check every few hours that
+ * says "x new posts". Turning it on asks for notification permission (Android 13+).
+ */
+function FeedNotifyRows() {
+  const on = useSettings((s) => s.feedNotify);
+  const hours = useSettings((s) => s.feedNotifyHours);
+  const muted = useSettings((s) => s.mutedFeeds);
+  const setOn = useSettings((s) => s.setFeedNotify);
+  const setHours = useSettings((s) => s.setFeedNotifyHours);
+  const toggleMuted = useSettings((s) => s.toggleMutedFeed);
+  const { data: feeds } = useDbQuery(listFeeds, [], []);
+  const [busy, setBusy] = useState(false);
+
+  const toggle = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (!on) {
+        const permission = await askNotificationPermission();
+        if (permission === 'blocked') {
+          showSnackbar('Notifications are off for Stash', { label: 'Settings', onPress: () => void Linking.openSettings() });
+          return;
+        }
+        if (permission === 'denied') return;
+      }
+      setOn(!on);
+      await syncFeedTask();
+    } catch {
+      showSnackbar("Couldn't change notifications");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const changeHours = (k: `${FeedNotifyHours}`) => {
+    setHours(Number(k) as FeedNotifyHours);
+    void syncFeedTask({ reschedule: true }).catch(() => {});
+  };
+
+  const count = on ? 2 + feeds.length : 1;
+  return (
+    <>
+      <Row
+        icon={on ? 'notifications' : 'notificationsOff'}
+        title="New post notifications"
+        supporting="Checks your feeds in the background and tells you when there are new posts. Each check uses a little battery and data."
+        index={0}
+        count={count}
+        onPress={() => void toggle()}
+        role="switch"
+        checked={on}
+        trailing={<Switch value={on} onValueChange={() => void toggle()} decorative />}
+      />
+      {on && (
+        <Row
+          icon="schedule"
+          title="Check about every"
+          supporting="Timing is approximate: Android picks the moment and waits for a network. Phones that close background apps (vivo, Xiaomi, Oppo…) may check late or skip; allowing Stash to run in the background in battery settings helps."
+          index={1}
+          count={count}
+        >
+          <View style={styles.below}>
+            <ButtonGroup items={NOTIFY_HOURS_ITEMS} value={`${hours}`} onChange={changeHours} accessibilityLabel="Check about every" />
+          </View>
+        </Row>
+      )}
+      {on &&
+        feeds.map((f, i) => {
+          const notify = !muted.includes(f.id);
+          return (
+            <Row
+              key={f.id}
+              icon="rssFeed"
+              title={f.title}
+              supporting={notify ? 'Included' : 'Muted'}
+              index={2 + i}
+              count={count}
+              onPress={() => toggleMuted(f.id)}
+              role="switch"
+              checked={notify}
+              trailing={<Switch value={notify} onValueChange={() => toggleMuted(f.id)} decorative />}
+            />
+          );
+        })}
     </>
   );
 }

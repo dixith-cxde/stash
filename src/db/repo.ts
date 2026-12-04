@@ -731,6 +731,23 @@ export async function listFeedItems(opts: { feedId?: string } = {}): Promise<Fee
   return rows.map((r) => ({ ...flatten({ ...r, item: { ...r.item, content: null, article: null } as FeedItem }) }));
 }
 
+/** Unread, unhidden articles stored after `since`, with their feed's title (for the new-posts notification). */
+export async function feedItemsCreatedSince(since: Date) {
+  const rows = await db
+    .select({
+      feedId: feedItems.feedId,
+      feedTitle: feeds.title,
+      title: feedItems.title,
+      createdAt: feedItems.createdAt,
+      publishedAt: feedItems.publishedAt,
+    })
+    .from(feedItems)
+    .innerJoin(feeds, eq(feeds.id, feedItems.feedId))
+    .where(and(sql`${feedItems.createdAt} > ${since.getTime()}`, isNull(feedItems.readAt), isNull(feedItems.hiddenAt)))
+    .limit(500);
+  return rows.map((r) => ({ ...r, createdAt: r.createdAt.getTime(), publishedAt: r.publishedAt?.getTime() ?? null }));
+}
+
 export async function getFeedItem(id: string): Promise<FeedItemWithFeed | null> {
   const row = await db
     .select(itemWithFeed)

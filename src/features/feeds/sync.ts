@@ -20,8 +20,8 @@ import { cleanTeaser, dropTitleHeading } from './format';
 import { discoverFeeds, looksLikeFeed, type ParsedFeed, parseFeed } from './parse';
 
 /**
- * Battery: feeds are only fetched when the Feeds tab is opened and they are older than this,
- * or on pull-to-refresh. No background polling. Conditional GETs (ETag / Last-Modified) make
+ * Battery: feeds are fetched when the Feeds tab is opened and they are older than this, on
+ * pull-to-refresh, and by the opt-in background check (`notify.ts`, off by default). Conditional GETs (ETag / Last-Modified) make
  * an unchanged feed cost a single tiny 304 response.
  */
 export const REFRESH_INTERVAL = 3 * 60 * 60 * 1000;
@@ -150,12 +150,15 @@ export async function refreshFeed(feed: Feed): Promise<number> {
 
 let inFlight: Promise<number> | null = null;
 
-/** Refreshes feeds older than REFRESH_INTERVAL (all of them when `force`). One run at a time. */
-export function refreshFeeds({ force = false } = {}): Promise<number> {
+/**
+ * Refreshes feeds older than `olderThan` (default REFRESH_INTERVAL; all of them when `force`).
+ * One run at a time.
+ */
+export function refreshFeeds({ force = false, olderThan = REFRESH_INTERVAL } = {}): Promise<number> {
   if (inFlight) return inFlight;
   inFlight = (async () => {
     const now = Date.now();
-    const due = (await listFeeds()).filter((f) => force || !f.lastFetchedAt || now - f.lastFetchedAt.getTime() > REFRESH_INTERVAL);
+    const due = (await listFeeds()).filter((f) => force || !f.lastFetchedAt || now - f.lastFetchedAt.getTime() > olderThan);
     let added = 0;
     for (let i = 0; i < due.length; i += CONCURRENCY) {
       const counts = await Promise.all(due.slice(i, i + CONCURRENCY).map(refreshFeed));

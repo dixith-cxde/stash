@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { FlashList } from '@shopify/flash-list';
 import { useCallback, useDeferredValue, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -10,6 +10,7 @@ import { type FeedItemWithFeed, listFeedItems, listFeeds, markAllFeedItemsRead }
 import { AddFeedSheet } from '@/features/feeds/AddFeedSheet';
 import { ArticleRow, LeadCard, ROW_GAP } from '@/features/feeds/ArticleCard';
 import { FirstRun } from '@/features/feeds/FirstRun';
+import { feedsSeen } from '@/features/feeds/notify';
 import { ReadingQueue } from '@/features/feed/ReadingQueue';
 import { readingQueue } from '@/features/stash/model';
 import { useFeed } from '@/features/stash/queries';
@@ -73,6 +74,16 @@ export default function FeedsScreen() {
   const onScroll = useChromeScroll(scrollY);
   const [feedId, setFeedId] = useState<string | null>(null);
   const [show, setShow] = useState<Show>('new');
+  // The new-posts notification opens /feeds?show=new&at=<tap time>: show every feed's New.
+  const { show: showParam, at } = useLocalSearchParams<{ show?: string; at?: string }>();
+  const [appliedAt, setAppliedAt] = useState(at);
+  if (at !== appliedAt) {
+    setAppliedAt(at);
+    if (showParam === 'new' || showParam === 'all' || showParam === 'saved') {
+      setShow(showParam);
+      setFeedId(null);
+    }
+  }
   const [adding, setAdding] = useState(false);
   const [menu, setMenu] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -123,16 +134,22 @@ export default function FeedsScreen() {
   // Battery: only feeds older than the refresh interval are fetched, and only while here.
   // Started after the tab has settled: parsing runs on the JS thread and would delay the
   // first taps on older phones.
+  // Whatever was fetched while Feeds is on screen counts as seen (no notification about it).
   useFocusEffect(
     useCallback(() => {
-      const t = setTimeout(() => void refreshFeeds(), REFRESH_DELAY);
-      return () => clearTimeout(t);
+      feedsSeen();
+      const t = setTimeout(() => void refreshFeeds().then(feedsSeen), REFRESH_DELAY);
+      return () => {
+        clearTimeout(t);
+        feedsSeen();
+      };
     }, []),
   );
 
   const pull = async () => {
     setRefreshing(true);
     const added = await refreshFeeds({ force: true });
+    feedsSeen();
     setRefreshing(false);
     showSnackbar(added ? `${added} new article${added === 1 ? '' : 's'}` : 'You’re up to date');
   };

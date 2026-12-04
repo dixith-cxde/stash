@@ -8,7 +8,8 @@ Design canvas: https://claude.ai/artifact/ApNigGtc6hbe7MB9Mw5Bte (row 3 = Feeds 
 "Read & remember": save anything, read later, keep what matters, find it again. Local-only
 (SQLite), Android-first, Expo SDK 58 / RN 0.88, pure RN + Reanimated 4 + RNGH 3 (no Compose).
 Tabs: Home · Library · Feeds (RSS) · Search. Highlights live in Library's smart view.
-No AI / no cloud. Battery matters: no background polling.
+No AI / no cloud. Battery matters: no background polling, except the opt-in (off by default)
+new-post notifications.
 
 ## Done (committed on feat/stash-v1)
 - Phases 1–6: foundation, M3E motion tokens, shapes, kit, transitions, designed screens.
@@ -183,6 +184,20 @@ No AI / no cloud. Battery matters: no background polling.
   is the ↳ secondary line. `ui/TextField` (focus outline) for quote source / collection name.
 - Files: picker takes any type; rows show type, size, "Opens in Stash / in another app";
   other files' item action is "Open with app". Sheet Back handler registers once.
+
+## Done 2026-12-04 (NEEDS A NATIVE REBUILD: new native modules; Expo Go won't work)
+- Opt-in new-post notifications (Settings → Notifications, off by default): `expo-background-task`
+  (WorkManager, needs network, OS picks the time) + `expo-notifications` + `expo-task-manager`.
+  `src/features/feeds/notify.ts` defines the task (imported first from the new `index.ts` entry,
+  `main` in package.json, so headless starts find it), refreshes feeds not fetched in the last
+  30 min, then posts/replaces one notification: "7 new posts" / "Meta 4, The Verge 3" or
+  "3 new posts from Meta" + top title (`newPosts.ts`, unit-tested). Only unread, unhidden,
+  unmuted articles stored after Feeds was last on screen (`feedsSeenAt`) count; nothing new →
+  no notification. Tap → `/feeds?show=new&at=…` (`NotificationTaps` in the root layout).
+  Settings: on/off (asks POST_NOTIFICATIONS on Android 13+ only then), every 2/4/8/12 h, mute per
+  feed; text says it costs battery and that timing is approximate (vivo etc.). Opening Feeds
+  dismisses the notification. Notification icon `assets/images/notification-icon.png`.
+  Test on device: dev build → `BackgroundTask.triggerTaskWorkerForTestingAsync()`.
 
 ## Next
 Roadmap (in order, tracked at https://claude.ai/artifact/AimQzdGP6PGHB7FMd3RHHo): read-later queue
