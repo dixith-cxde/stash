@@ -123,7 +123,7 @@ export function MarkdownView({ markdown, onToggleTask, resolveLink, onOpenLink, 
       <View style={compact ? { marginTop: -8 } : undefined}>
         {items.map((it, i) => (
           <Fragment key={i}>
-            <Block t={it.t} next={it.next} caption={it.caption} nextTask={nextTask} onToggleTask={onToggleTask} resolveLink={resolveLink} />
+            <Block t={it.t} next={it.next} caption={it.caption} first={i === 0} nextTask={nextTask} onToggleTask={onToggleTask} resolveLink={resolveLink} />
           </Fragment>
         ))}
       </View>
@@ -135,6 +135,8 @@ type BlockProps = {
   t: Token;
   next?: Token;
   caption?: string;
+  /** The note's first block: no top margin, so the text starts where its container does. */
+  first?: boolean;
   nextTask: () => number;
   onToggleTask?: (i: number) => void;
   resolveLink?: (title: string) => string | undefined;
@@ -145,7 +147,36 @@ function Block(props: BlockProps) {
   return reading || compact ? <ReaderBlock {...props} /> : <NoteBlock {...props} />;
 }
 
-function NoteBlock({ t, next, nextTask, onToggleTask, resolveLink }: BlockProps) {
+function NoteBlock({ t, next, first, nextTask, onToggleTask, resolveLink }: BlockProps) {
+  const block = (
+    <NoteBlockBody t={t} next={next} nextTask={nextTask} onToggleTask={onToggleTask} resolveLink={resolveLink} />
+  );
+  // Blocks space themselves with marginTop; the first one sits flush with the container.
+  return first ? <View style={{ marginTop: -noteTopMargin(t) }}>{block}</View> : block;
+}
+
+/** The top margin NoteBlockBody gives a block (taken back for the first block). */
+function noteTopMargin(t: Token): number {
+  switch (t.type) {
+    case 'heading':
+      return (t as Tokens.Heading).depth === 1 ? 28 : 24;
+    case 'list':
+      return 14;
+    case 'blockquote': {
+      const q = t as Tokens.Blockquote;
+      const blocks = q.tokens.filter((x) => x.type !== 'space');
+      return blocks.length === 1 && blocks[0].type === 'paragraph' && q.text.length <= 240 ? 8 : 12;
+    }
+    case 'table':
+      return 12;
+    case 'hr':
+      return 24;
+    default:
+      return 16;
+  }
+}
+
+function NoteBlockBody({ t, next, nextTask, onToggleTask, resolveLink }: BlockProps) {
   const { colors } = useAppTheme();
   switch (t.type) {
     case 'heading': {
@@ -153,9 +184,13 @@ function NoteBlock({ t, next, nextTask, onToggleTask, resolveLink }: BlockProps)
       const tasks = next?.type === 'list' ? (next as Tokens.List).items.filter((it) => it.task) : [];
       const done = tasks.filter((it) => it.checked).length;
       return (
-        <View style={{ marginTop: 26, marginBottom: tasks.length ? 0 : 10 }}>
+        <View style={{ marginTop: h.depth === 1 ? 28 : 24, marginBottom: tasks.length ? 0 : -6 }}>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
-            <Text variant={h.depth <= 2 ? 'titleLargeEmphasized' : 'titleMediumEmphasized'} accessibilityRole="header" style={{ flex: 1 }}>
+            <Text
+              variant={h.depth === 1 ? 'headlineSmallEmphasized' : h.depth === 2 ? 'titleLargeEmphasized' : 'titleMediumEmphasized'}
+              accessibilityRole="header"
+              style={{ flex: 1 }}
+            >
               <Inline tokens={h.tokens} resolveLink={resolveLink} />
             </Text>
             {tasks.length > 0 && (
@@ -194,44 +229,88 @@ function NoteBlock({ t, next, nextTask, onToggleTask, resolveLink }: BlockProps)
       return <TableBlock t={t as Tokens.Table} resolveLink={resolveLink} />;
     case 'html':
       return <HtmlBlock html={(t as Tokens.HTML).text} />;
-    case 'list': {
-      const l = t as Tokens.List;
+    case 'list':
+      return <NoteList list={t as Tokens.List} nextTask={nextTask} onToggleTask={onToggleTask} resolveLink={resolveLink} />;
+    case 'code':
       return (
-        <View style={{ gap: 4, marginTop: l.items.some((it) => it.task) ? 0 : 12 }}>
-          {l.items.map((it, i) => {
-            if (it.task) {
-              const index = nextTask();
-              const label = it.text.replace(/^\[[ xX]\]\s*/, '');
-              return (
-                <CheckboxRow
-                  key={i}
-                  checked={!!it.checked}
-                  label={label.replace(/\[\[([^\]]+)\]\]/g, '$1')}
-                  onChange={() => onToggleTask?.(index)}
-                />
-              );
-            }
-            return (
-              <View key={i} style={{ flexDirection: 'row', gap: 10, paddingLeft: 4 }}>
-                <Text variant="bodyLarge" color="primary">
-                  {l.ordered ? `${Number(l.start || 1) + i}.` : '•'}
-                </Text>
-                <Text variant="bodyLarge" style={{ flex: 1 }}>
-                  <Inline tokens={(it.tokens[0] as Tokens.Text)?.tokens ?? it.tokens} resolveLink={resolveLink} />
-                </Text>
-              </View>
-            );
-          })}
+        <View style={{ marginTop: 16 }}>
+          <CodeBlock code={(t as Tokens.Code).text} lang={(t as Tokens.Code).lang} />
         </View>
       );
-    }
-    case 'code':
-      return <CodeBlock code={(t as Tokens.Code).text} lang={(t as Tokens.Code).lang} />;
     case 'hr':
-      return <View style={{ height: 1, backgroundColor: colors.outlineVariant, marginVertical: 20 }} />;
+      return <View style={{ height: 1, backgroundColor: colors.outlineVariant, marginTop: 24, marginBottom: 8 }} />;
     default:
       return null;
   }
+}
+
+/** Inline content of a list item (its text, not nested lists), paragraphs on their own lines. */
+function itemInline(it: Tokens.ListItem): Token[][] {
+  return it.tokens
+    .filter((x) => x.type !== 'list' && x.type !== 'space' && x.type !== 'checkbox')
+    .map((x) => ('tokens' in x && x.tokens ? x.tokens : [x]));
+}
+
+/**
+ * Note lists: bullets, numbers and checklists (tasks toggle in document order), formatting
+ * inside items, and nested lists indented under their item.
+ */
+function NoteList({
+  list,
+  nextTask,
+  onToggleTask,
+  resolveLink,
+  level = 0,
+}: {
+  list: Tokens.List;
+  nextTask: () => number;
+  onToggleTask?: (i: number) => void;
+  resolveLink?: (title: string) => string | undefined;
+  level?: number;
+}) {
+  const { colors } = useAppTheme();
+  return (
+    <View style={{ gap: 6, marginTop: level ? 6 : 14, paddingLeft: level ? 20 : 0 }}>
+      {list.items.map((it, i) => {
+        const nested = it.tokens.filter((x) => x.type === 'list') as Tokens.List[];
+        const lines = itemInline(it);
+        const content = lines.map((tokens, k) => (
+          <Fragment key={k}>
+            {k > 0 ? '\n' : null}
+            <Inline tokens={tokens} resolveLink={resolveLink} />
+          </Fragment>
+        ));
+        const children = nested.map((n, k) => (
+          <NoteList key={k} list={n} nextTask={nextTask} onToggleTask={onToggleTask} resolveLink={resolveLink} level={level + 1} />
+        ));
+        if (it.task) {
+          const index = nextTask();
+          const label = plainOf(lines.flat()).replace(/^\[[ xX]\]\s*/, '').replace(/\[\[([^\]]+)\]\]/g, '$1');
+          return (
+            <View key={i}>
+              <CheckboxRow checked={!!it.checked} label={label} onChange={() => onToggleTask?.(index)}>
+                {content}
+              </CheckboxRow>
+              {children}
+            </View>
+          );
+        }
+        return (
+          <View key={i}>
+            <View style={{ flexDirection: 'row', gap: 10, paddingLeft: 4 }}>
+              <Text variant="bodyLarge" color="primary" style={{ minWidth: list.ordered ? 22 : 10, fontWeight: '700' }}>
+                {list.ordered ? `${Number(list.start || 1) + i}.` : level % 2 ? '◦' : '•'}
+              </Text>
+              <Text variant="bodyLarge" style={{ flex: 1, color: colors.onSurface }}>
+                {content}
+              </Text>
+            </View>
+            {children}
+          </View>
+        );
+      })}
+    </View>
+  );
 }
 
 /** Article and comment blocks: justified reading text, figures with captions, compact comments. */

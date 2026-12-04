@@ -3,6 +3,8 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
+  useRef,
   useState,
 } from "react";
 import {
@@ -46,6 +48,11 @@ type Props = {
    * typing. Its buttons, Back and a deliberate drag down still close it.
    */
   persistent?: boolean;
+  /**
+   * Takes the whole screen below the status bar (and above the keyboard) instead of sizing
+   * to its content, so a long form doesn't get squeezed when the keyboard opens.
+   */
+  fill?: boolean;
 };
 
 /** Fraction of the sheet height past which a release dismisses it. */
@@ -70,13 +77,14 @@ const SheetPanContext = createContext<PanGesture | null>(null);
  * long part in a `SheetScrollView`, which shrinks to fit and scrolls. Drags on that list
  * scroll it; drags anywhere else (handle, title, buttons) still move the sheet.
  */
-export function Sheet({ onDismiss, children, accessibilityLabel, persistent = false }: Props) {
+export function Sheet({ onDismiss, children, accessibilityLabel, persistent = false, fill = false }: Props) {
   const colors = useColors();
   const springs = useSprings();
   const insets = useSafeAreaInsets();
   const keyboard = useReanimatedKeyboardAnimation();
   const win = useWindowDimensions();
   const maxHeight = (win.height - insets.top) * MAX_HEIGHT_FRACTION;
+  const fullHeight = win.height - insets.top - 8;
 
   const height = useSharedValue(0);
   const y = useSharedValue(10_000);
@@ -94,13 +102,19 @@ export function Sheet({ onDismiss, children, accessibilityLabel, persistent = fa
     );
   }, [y, height, springs, finish]);
 
+  // Registered once: parents pass a new onDismiss each render, and re-adding the handler
+  // would put it above ones added later (a full-screen writer's own Back).
+  const closeRef = useRef(close);
+  useLayoutEffect(() => {
+    closeRef.current = close;
+  });
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      close();
+      closeRef.current();
       return true;
     });
     return () => sub.remove();
-  }, [close]);
+  }, []);
 
   const onLayout = (e: LayoutChangeEvent) => {
     const h = e.nativeEvent.layout.height;
@@ -147,7 +161,10 @@ export function Sheet({ onDismiss, children, accessibilityLabel, persistent = fa
   const sheet = useAnimatedStyle(() => ({
     // The keyboard lifts the sheet (height is <= 0), so shrink the cap by as much to keep
     // the top on screen.
-    maxHeight: maxHeight + keyboard.height.get(),
+    // Fill: min = max = the space above the keyboard (min, not height, so switching back
+    // to content size is just min 0).
+    minHeight: fill ? fullHeight + keyboard.height.get() : 0,
+    maxHeight: (fill ? fullHeight : maxHeight) + keyboard.height.get(),
     // Lift with layout (bottom), not a transform: touches are matched against layout, so a
     // transform-lifted sheet made a second tap on a focused field land on what used to be
     // there and drop the keyboard.
@@ -200,7 +217,7 @@ export function Sheet({ onDismiss, children, accessibilityLabel, persistent = fa
               style={[styles.handle, { backgroundColor: colors.outline }]}
             />
             <SheetPanContext value={pan}>
-              <View style={styles.body}>
+              <View style={fill ? styles.bodyFill : styles.body}>
                 {typeof children === "function" ? children(close) : children}
               </View>
             </SheetPanContext>
@@ -250,6 +267,9 @@ export function SheetScrollView({
 const styles = StyleSheet.create({
   body: {
     flexShrink: 1,
+  },
+  bodyFill: {
+    flex: 1,
   },
   scroll: {
     flexGrow: 0,

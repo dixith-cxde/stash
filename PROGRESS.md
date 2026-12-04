@@ -171,6 +171,19 @@ No AI / no cloud. Battery matters: no background polling.
   laid out, transparent and touch-less. Navigator props, tab transitions and the TabSwipe pan
   config are now stable between renders.
 
+## Done 2026-12-04 (not on device yet)
+- Full-screen Markdown writer `src/features/notes/MarkdownWriter.tsx` (portal): the field fills
+  the screen above the keyboard and scrolls itself (caret stays in view), toolbar docked on the
+  keyboard, Undo/Redo, Preview, "Back to note". Used by the capture Note tab (body is a
+  tap-to-write card; the sheet goes full height via `Sheet fill`) and `/note/[id]/edit` (title +
+  organize + body card). `smartEdit` (format.ts): Enter continues lists/checklists/numbers/
+  quotes, empty item ends the list; pastes tidied (`cleanPaste`), URL pasted over words → link.
+- Note Markdown: nested lists, formatting inside checklist items, H1 larger, first block flush.
+- Capture link: link is the primary line (site tile, wrapping large text, Paste button), title
+  is the ↳ secondary line. `ui/TextField` (focus outline) for quote source / collection name.
+- Files: picker takes any type; rows show type, size, "Opens in Stash / in another app";
+  other files' item action is "Open with app". Sheet Back handler registers once.
+
 ## Next
 Roadmap (in order, tracked at https://claude.ai/artifact/AimQzdGP6PGHB7FMd3RHHo): read-later queue
 on Home · highlights per item (jump to page, export) · search inside PDFs · duplicate warning +

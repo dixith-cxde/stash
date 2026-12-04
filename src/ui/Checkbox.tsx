@@ -44,10 +44,12 @@ type Props = {
   checked: boolean;
   onChange: (checked: boolean) => void;
   label: string;
+  /** Rich label (formatted text); `label` stays the accessibility name. */
+  children?: React.ReactNode;
 };
 
 /** A checklist row (design: Note "Points to cover"): box morph + strikethrough label. */
-export function CheckboxRow({ checked, onChange, label }: Props) {
+export function CheckboxRow({ checked, onChange, label, children }: Props) {
   const colors = useColors();
   return (
     <PressableSurface
@@ -67,7 +69,7 @@ export function CheckboxRow({ checked, onChange, label }: Props) {
           color={checked ? 'onSurfaceVariant' : 'onSurface'}
           style={checked ? { textDecorationLine: 'line-through' } : undefined}
         >
-          {label}
+          {children ?? label}
         </Text>
       </View>
     </PressableSurface>

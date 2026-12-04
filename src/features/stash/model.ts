@@ -61,8 +61,10 @@ export function openAction(b: KindFields & Partial<Pick<BookmarkWithTags, 'wordC
     case 'markdown':
       return { label: 'Read', icon: 'menuBook' };
     case 'textfile':
-    case 'file':
       return { label: 'Open file', icon: 'description' };
+    case 'file':
+      // Kept in Stash, shown by another app (audio, video, documents, archives…).
+      return { label: 'Open with app', icon: 'openInNew' };
     case 'link':
       switch (linkKind(b.url).kind) {
         case 'app':

@@ -2,7 +2,7 @@ import * as Clipboard from "expo-clipboard";
 import * as DocumentPicker from "expo-document-picker";
 import { type Href, router, useLocalSearchParams } from "expo-router";
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from "react";
-import { TextInput, View } from "react-native";
+import { StyleSheet, TextInput, View } from "react-native";
 import Animated from "react-native-reanimated";
 
 import { useDbQuery } from "@/db/hooks";
@@ -22,7 +22,9 @@ import {
   typeForFile,
 } from "@/features/capture/normalize";
 import { saveDraft } from "@/features/capture/save";
-import { applyFormat, type MdFormat, useCaretAfterEdit } from "@/features/notes/format";
+import { fileGlyph, formatBytes, textFileKind } from "@/features/files/kinds";
+import { MarkdownView } from "@/features/notes/MarkdownView";
+import { MarkdownWriter } from "@/features/notes/MarkdownWriter";
 import { CollectionPicker, TagPicker } from "@/features/detail/Pickers";
 import { folderSeed, glyphFor, hostSeed } from "@/features/stash/model";
 import { useCollections } from "@/features/stash/queries";
@@ -34,7 +36,7 @@ import { MorphingShape } from "@/shapes/MorphingShape";
 import { useCapture } from "@/state/capture";
 import { useAppTheme } from "@/theme/AppTheme";
 import { collectionTones, withAlpha } from "@/theme/palette";
-import { FONT_FAMILY, MONO_FAMILY, Type } from "@/theme/type";
+import { FONT_FAMILY, Type } from "@/theme/type";
 import { Button } from "@/ui/Button";
 import { ButtonGroup } from "@/ui/ButtonGroup";
 import { Chip } from "@/ui/Chip";
@@ -45,6 +47,7 @@ import { SegmentedTabs } from "@/ui/SegmentedTabs";
 import { Sheet, SheetScrollView } from "@/ui/Sheet";
 import { SplitButton } from "@/ui/SplitButton";
 import { Text } from "@/ui/Text";
+import { TextField } from "@/ui/TextField";
 import { keepUnlocked } from '@/features/lock/lock';
 
 type Mode = "link" | "note" | "quote" | "file";
@@ -157,7 +160,13 @@ export default function CaptureScreen() {
 
   return (
     <>
-      <Sheet accessibilityLabel="Save to Stash" onDismiss={dismiss} persistent>
+      {/* A note gets the whole screen: the sheet doesn't shrink when the keyboard opens. */}
+      <Sheet
+        accessibilityLabel="Save to Stash"
+        onDismiss={dismiss}
+        persistent
+        fill={mode === "note" && !saved && !highlightDraft}
+      >
         {(close) =>
           saved ? (
             <SavedView
@@ -375,11 +384,12 @@ function CaptureForm(p: FormProps) {
   // The hint shows once Save was tried, and goes away as soon as the form is complete.
   const [tried, setTried] = useState(false);
   const showReason = tried && !!reason;
+  const fill = p.mode === "note" && !p.highlightDraft;
 
   // Header and Save stay put; everything between scrolls, so with the keyboard up (the
   // sheet is capped above it) tags, collection and Save stay reachable.
   return (
-    <View style={{ flexShrink: 1 }}>
+    <View style={fill ? { flex: 1 } : { flexShrink: 1 }}>
       <View
         style={{
           flexDirection: "row",
@@ -401,7 +411,7 @@ function CaptureForm(p: FormProps) {
         />
       </View>
 
-      <SheetScrollView>
+      <SheetScrollView style={fill ? { flexGrow: 1 } : undefined}>
         {p.highlightDraft ? (
           <View
             style={{
@@ -525,7 +535,7 @@ function CaptureForm(p: FormProps) {
 }
 
 function inputStyle(color: string) {
-  return { color, fontFamily: FONT_FAMILY, padding: 0 } as const;
+  return { color, fontFamily: FONT_FAMILY, padding: 0, includeFontPadding: false } as const;
 }
 
 /** The item this link was already saved as (looked up as you type, debounced). */
@@ -545,105 +555,100 @@ function useAlreadySaved(link: string) {
   return dup;
 }
 
+/**
+ * The link is the main thing: one card with the site tile, the link itself in large type
+ * (wrapping, so the whole address shows) and a Paste button; the title is the secondary
+ * line underneath, marked with a ↳ arrow.
+ */
 function LinkFields(p: FormProps) {
   const { colors, dark } = useAppTheme();
   const link = extractUrl(p.url) ?? p.url.trim();
   const dup = useAlreadySaved(link);
   const host = link ? hostOf(link) : "";
   const tone = collectionTones(hostSeed(link || "link"), dark);
+  const titleRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const [focus, setFocus] = useState<"url" | "title" | null>(null);
+  const paste = async () => {
+    const t = (await Clipboard.getStringAsync()).trim();
+    if (t) p.setUrl(extractUrl(t) ?? t);
+  };
   return (
     <View style={{ marginTop: 12, gap: 8 }}>
-      {/* The link gets a real field: an outlined pill with its own icon and a Paste action. */}
       <View
         style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 4,
-          minHeight: 56,
-          paddingLeft: 16,
-          paddingRight: 4,
           borderRadius: 28,
-          borderWidth: 1,
-          borderColor: colors.outline,
-        }}
-      >
-        <Ico name="link" size={22} color={colors.onSurfaceVariant} />
-        <TextInput
-          value={p.url}
-          onChangeText={p.setUrl}
-          placeholder="Paste or type a link"
-          placeholderTextColor={colors.onSurfaceVariant}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
-          accessibilityLabel="Link"
-          style={[
-            inputStyle(colors.onSurface),
-            Type.bodyLarge,
-            { flex: 1, minWidth: 0, paddingVertical: 14, paddingHorizontal: 8 },
-          ]}
-        />
-        {p.url ? (
-          <IconButton
-            icon="close"
-            accessibilityLabel="Clear link"
-            size={48}
-            onPress={() => p.setUrl("")}
-          />
-        ) : (
-          <IconButton
-            icon="contentPaste"
-            accessibilityLabel="Paste link"
-            size={48}
-            onPress={() =>
-              void Clipboard.getStringAsync().then((t) => t.trim() && p.setUrl(t.trim()))
-            }
-          />
-        )}
-      </View>
-      <View
-        style={{
-          flexDirection: "row",
-          gap: 12,
-          alignItems: "center",
-          padding: 12,
-          borderRadius: 24,
+          borderWidth: 2,
+          borderColor: focus === "url" ? colors.primary : "transparent",
           backgroundColor: colors.surfaceContainerHigh,
+          overflow: "hidden",
         }}
       >
-        <View
-          style={{
-            width: 64,
-            height: 64,
-            borderRadius: 18,
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: tone.container,
-          }}
-        >
-          <Text variant="headlineSmallEmphasized" color={tone.onContainer}>
-            {host
-              ? glyphFor({
-                  url: link,
-                  siteName: null,
-                  type: "link",
-                  title: host,
-                })
-              : "+"}
-          </Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: 12, paddingRight: 8, paddingVertical: 12 }}>
+          <View
+            style={{
+              width: 48,
+              height: 48,
+              borderRadius: 16,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: host ? tone.container : colors.primaryContainer,
+            }}
+          >
+            {host ? (
+              <Text variant="titleLargeEmphasized" color={tone.onContainer}>
+                {glyphFor({ url: link, siteName: null, type: "link", title: host })}
+              </Text>
+            ) : (
+              <Ico name="link" size={24} color={colors.onPrimaryContainer} />
+            )}
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text variant="labelMedium" color={focus === "url" ? "primary" : "onSurfaceVariant"} numberOfLines={1}>
+              {host || "Link"}
+            </Text>
+            <TextInput
+              value={p.url}
+              onChangeText={p.setUrl}
+              onFocus={() => setFocus("url")}
+              onBlur={() => setFocus(null)}
+              placeholder="Paste or type a link"
+              placeholderTextColor={colors.onSurfaceVariant}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              multiline
+              submitBehavior="submit"
+              returnKeyType="next"
+              onSubmitEditing={() => titleRef.current?.focus()}
+              accessibilityLabel="Link"
+              style={[
+                inputStyle(colors.onSurface),
+                Type.titleMedium,
+                { fontWeight: "600", maxHeight: 96, paddingVertical: 2, textAlignVertical: "center" },
+              ]}
+            />
+          </View>
+          {p.url ? (
+            <IconButton icon="close" accessibilityLabel="Clear link" size={44} onPress={() => p.setUrl("")} />
+          ) : (
+            <Button label="Paste" icon="contentPaste" variant="filled" size="s" height={44} onPress={() => void paste()} />
+          )}
         </View>
-        <TextInput
-          value={p.title}
-          onChangeText={p.setTitle}
-          placeholder={host || "Title"}
-          placeholderTextColor={withAlpha(colors.onSurface, 0.5)}
-          accessibilityLabel="Title"
-          style={[
-            inputStyle(colors.onSurface),
-            Type.titleLargeEmphasized,
-            { flex: 1, minWidth: 0, minHeight: 48 },
-          ]}
-        />
+        <View style={{ height: StyleSheet.hairlineWidth, marginLeft: 72, backgroundColor: colors.outlineVariant }} />
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, paddingLeft: 26, paddingRight: 16 }}>
+          <Ico name="subdirectoryArrowRight" size={20} color={focus === "title" ? colors.primary : colors.onSurfaceVariant} />
+          <TextInput
+            ref={titleRef}
+            value={p.title}
+            onChangeText={p.setTitle}
+            onFocus={() => setFocus("title")}
+            onBlur={() => setFocus(null)}
+            placeholder={host ? `Title (optional, else ${host})` : "Title (optional)"}
+            placeholderTextColor={colors.onSurfaceVariant}
+            accessibilityLabel="Title, optional"
+            style={[inputStyle(colors.onSurface), Type.bodyLarge, { flex: 1, minWidth: 0, paddingVertical: 14 }]}
+          />
+        </View>
       </View>
       {dup && (
         <View
@@ -675,19 +680,6 @@ function LinkFields(p: FormProps) {
   );
 }
 
-const TOOLBAR: {
-  label: string;
-  icon?: "checklist" | "code";
-  text?: string;
-  format: MdFormat;
-}[] = [
-  { label: "Bold", text: "B", format: { wrap: ["**", "**"] } },
-  { label: "Italic", text: "I", format: { wrap: ["_", "_"] } },
-  { label: "Heading", text: "H", format: { line: "## " } },
-  { label: "Checklist", icon: "checklist", format: { line: "- [ ] " } },
-  { label: "Code", icon: "code", format: { wrap: ["`", "`"] } },
-];
-
 function QuoteFields(p: FormProps) {
   const { colors } = useAppTheme();
   return (
@@ -717,164 +709,111 @@ function QuoteFields(p: FormProps) {
           ]}
         />
       </View>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 8,
-          minHeight: 56,
-          paddingHorizontal: 16,
-          borderRadius: 28,
-          borderWidth: 1,
-          borderColor: colors.outline,
-        }}
-      >
-        <Ico name="person" size={22} color={colors.onSurfaceVariant} />
-        <TextInput
-          value={p.quoteSource}
-          onChangeText={p.setQuoteSource}
-          placeholder="Who said it, or a link (optional)"
-          placeholderTextColor={colors.onSurfaceVariant}
-          autoCorrect={false}
-          accessibilityLabel="Quote source"
-          style={[
-            inputStyle(colors.onSurface),
-            Type.bodyLarge,
-            { flex: 1, minWidth: 0, paddingVertical: 14 },
-          ]}
-        />
-      </View>
+      <TextField
+        icon="person"
+        value={p.quoteSource}
+        onChangeText={p.setQuoteSource}
+        placeholder="Who said it, or a link (optional)"
+        autoCorrect={false}
+        accessibilityLabel="Quote source"
+      />
     </View>
   );
 }
 
+/**
+ * Title, then the note text as a card showing the rendered Markdown. Tapping the card opens
+ * the full-screen writer; "Back to note" returns here (title, collection, Save).
+ */
 function NoteFields(p: FormProps) {
   const { colors } = useAppTheme();
-  const body = useRef<ComponentRef<typeof TextInput>>(null);
-  const sel = useRef({ start: p.noteBody.length, end: p.noteBody.length });
-  const placeCaret = useCaretAfterEdit(body, p.noteBody);
-  const insert = (format: MdFormat) => {
-    const next = applyFormat(p.noteBody, sel.current, format);
-    sel.current = next.selection;
-    placeCaret(next.selection);
-    p.setNoteBody(next.text);
-    body.current?.focus();
-  };
+  const [writing, setWriting] = useState(false);
+  const has = !!p.noteBody.trim();
   return (
-    <View style={{ marginTop: 12 }}>
-      <View
+    <View style={{ marginTop: 12, gap: 8 }}>
+      <TextField
+        look="filled"
+        textVariant="titleLargeEmphasized"
+        value={p.noteTitle}
+        onChangeText={p.setNoteTitle}
+        placeholder="Title"
+        accessibilityLabel="Note title"
+        returnKeyType="next"
+        onSubmitEditing={() => setWriting(true)}
+      />
+      <PressableSurface
+        corner={24}
+        pressedCorner={18}
+        onPress={() => setWriting(true)}
+        accessibilityLabel={has ? "Edit note text" : "Write the note"}
         style={{
-          borderRadius: 24,
+          minHeight: 200,
+          maxHeight: 360,
           overflow: "hidden",
+          paddingHorizontal: 16,
+          paddingTop: 12,
+          paddingBottom: 16,
           backgroundColor: colors.surfaceContainerHigh,
         }}
       >
-        <TextInput
-          value={p.noteTitle}
-          onChangeText={p.setNoteTitle}
-          placeholder="Title"
-          placeholderTextColor={colors.onSurfaceVariant}
-          accessibilityLabel="Note title"
-          style={[
-            inputStyle(colors.onSurface),
-            Type.titleLargeEmphasized,
-            {
-              minHeight: 56,
-              paddingHorizontal: 16,
-              paddingTop: 16,
-              paddingBottom: 4,
-            },
-          ]}
-        />
-        <TextInput
-          ref={body}
-          value={p.noteBody}
-          onChangeText={p.setNoteBody}
-          onSelectionChange={(e) => (sel.current = e.nativeEvent.selection)}
-          multiline
-          placeholder="Write in Markdown…"
-          placeholderTextColor={colors.onSurfaceVariant}
-          accessibilityLabel="Note body, Markdown"
-          style={[
-            inputStyle(colors.onSurface),
-            {
-              fontFamily: MONO_FAMILY,
-              fontSize: 13.5,
-              lineHeight: 21,
-              minHeight: 105,
-              maxHeight: 180,
-              paddingHorizontal: 16,
-              paddingTop: 8,
-              textAlignVertical: "top",
-            },
-          ]}
-        />
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 2,
-            paddingHorizontal: 8,
-            paddingVertical: 6,
-            borderTopWidth: 1,
-            borderTopColor: colors.surfaceContainerHighest,
-          }}
-        >
-          {TOOLBAR.map((t) => (
-            <PressableSurface
-              key={t.label}
-              kind="button"
-              corner={12}
-              onPress={() => insert(t.format)}
-              accessibilityLabel={t.label}
-              style={{
-                width: 40,
-                height: 40,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              {t.icon ? (
-                <Ico name={t.icon} size={20} color={colors.onSurface} />
-              ) : (
-                <Text
-                  variant="labelLargeEmphasized"
-                  style={{
-                    fontSize: 16,
-                    fontWeight: "800",
-                    fontStyle: t.text === "I" ? "italic" : "normal",
-                  }}
-                >
-                  {t.text}
-                </Text>
-              )}
-            </PressableSurface>
-          ))}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Ico name="markdown" size={18} color={colors.primary} />
+          <Text variant="labelLargeEmphasized" color="primary" style={{ flex: 1 }}>
+            Note text
+          </Text>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 4,
+              height: 32,
+              paddingHorizontal: 12,
+              borderRadius: 16,
+              backgroundColor: colors.secondaryContainer,
+            }}
+          >
+            <Ico name="edit" size={16} color={colors.onSecondaryContainer} />
+            <Text variant="labelLarge" color="onSecondaryContainer" style={{ fontWeight: "700" }}>
+              {has ? "Edit" : "Write"}
+            </Text>
+          </View>
         </View>
-      </View>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 6,
-          marginTop: 8,
-          marginHorizontal: 8,
-        }}
-      >
-        <Ico name="markdown" size={16} color={colors.onSurfaceVariant} />
-        <Text variant="labelMedium" color="onSurfaceVariant">
-          Markdown supported
-        </Text>
-      </View>
+        {has ? (
+          <View pointerEvents="none">
+            <MarkdownView markdown={p.noteBody} />
+          </View>
+        ) : (
+          <Text variant="bodyLarge" color="onSurfaceVariant" style={{ marginTop: 12 }}>
+            Tap to write. Opens full screen, with Markdown tools above the keyboard.
+          </Text>
+        )}
+      </PressableSurface>
+      {writing && (
+        <MarkdownWriter
+          initial={p.noteBody}
+          heading={p.noteTitle.trim() || undefined}
+          backLabel="Back to note"
+          onChange={p.setNoteBody}
+          onBack={(md) => {
+            p.setNoteBody(md);
+            setWriting(false);
+          }}
+        />
+      )}
     </View>
   );
+}
+
+/** Kinds Stash shows itself; anything else is kept and opened in another app. */
+function opensInStash(f: NonNullable<Extract<CaptureDraft, { kind: "bookmark" }>["file"]>, type: string) {
+  return type === "pdf" || type === "image" || !!textFileKind({ mimeType: f.mimeType, fileName: f.fileName ?? f.path });
 }
 
 function FileFields(p: FormProps) {
   const { colors } = useAppTheme();
   const pick = async () => {
     const res = await keepUnlocked(() => DocumentPicker.getDocumentAsync({
-      type: ["application/pdf", "image/*", "text/*", "*/*"],
+      type: "*/*",
       multiple: true,
       copyToCacheDirectory: true,
     }));
@@ -900,9 +839,11 @@ function FileFields(p: FormProps) {
       <PressableSurface
         corner={24}
         onPress={() => void pick()}
-        accessibilityLabel="Choose a PDF or file"
+        accessibilityLabel="Choose files"
         style={{
-          height: 132,
+          minHeight: 132,
+          paddingVertical: 16,
+          paddingHorizontal: 20,
           borderWidth: 2,
           borderStyle: "dashed",
           borderColor: colors.outline,
@@ -927,13 +868,13 @@ function FileFields(p: FormProps) {
             color={colors.onSecondaryContainer}
           />
         </View>
-        <Text variant="labelLargeEmphasized">Choose a PDF or file</Text>
-        <Text variant="labelMedium" color="onSurfaceVariant">
-          PDF, images, text, any file
+        <Text variant="labelLargeEmphasized">{p.files.length ? "Add more files" : "Choose files"}</Text>
+        <Text variant="labelMedium" color="onSurfaceVariant" style={{ textAlign: "center" }}>
+          Any type. PDFs, images and text open in Stash; the rest opens in the right app.
         </Text>
       </PressableSurface>
       {p.files.map((f, i) =>
-        f.kind === "bookmark" ? (
+        f.kind === "bookmark" && f.file ? (
           <Animated.View
             key={`${f.title}-${i}`}
             entering={enterRise}
@@ -949,8 +890,8 @@ function FileFields(p: FormProps) {
           >
             <View
               style={{
-                width: 40,
-                height: 40,
+                width: 44,
+                height: 44,
                 borderRadius: 12,
                 alignItems: "center",
                 justifyContent: "center",
@@ -962,12 +903,19 @@ function FileFields(p: FormProps) {
                 color="onTertiaryContainer"
                 style={{ fontWeight: "800", fontSize: 11 }}
               >
-                {f.type === "pdf" ? "PDF" : f.type === "image" ? "IMG" : "FILE"}
+                {f.type === "pdf" ? "PDF" : f.type === "image" ? "IMG" : fileGlyph({ fileName: f.file.fileName, mimeType: f.file.mimeType })}
               </Text>
             </View>
-            <Text variant="labelLargeEmphasized" numberOfLines={1} style={{ flex: 1 }}>
-              {f.title}
-            </Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text variant="labelLargeEmphasized" numberOfLines={1}>
+                {f.title}
+              </Text>
+              <Text variant="bodySmall" color="onSurfaceVariant" numberOfLines={1}>
+                {[formatBytes(f.file.size), opensInStash(f.file, f.type) ? "Opens in Stash" : "Opens in another app"]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </Text>
+            </View>
             <IconButton
               icon="close"
               accessibilityLabel={`Remove ${f.title}`}
@@ -1074,7 +1022,6 @@ function CollectionRow({
     { key: "inbox", label: "Inbox" },
     ...top.map((c) => ({ key: c.id, label: c.name })),
   ];
-  const { colors } = useAppTheme();
   // Naming a new collection right here, without leaving the sheet.
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
@@ -1122,26 +1069,16 @@ function CollectionRow({
             marginBottom: 8,
           }}
         >
-          <TextInput
+          <TextField
             value={name}
             onChangeText={setName}
             autoFocus
             placeholder="Collection name"
-            placeholderTextColor={colors.onSurfaceVariant}
             returnKeyType="done"
             onSubmitEditing={() => void create()}
             accessibilityLabel="New collection name"
-            style={[
-              inputStyle(colors.onSurface),
-              Type.bodyLarge,
-              {
-                flex: 1,
-                height: 48,
-                borderRadius: 24,
-                paddingHorizontal: 20,
-                backgroundColor: colors.surfaceContainerHigh,
-              },
-            ]}
+            style={{ flex: 1, minHeight: 48 }}
+            inputStyle={{ paddingVertical: 10 }}
           />
           <Button
             label="Create"
