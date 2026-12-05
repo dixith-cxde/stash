@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useMemo, useState } from 'react';
-import { Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { AppState, Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDbQuery } from '@/db/hooks';
 import { listFeeds } from '@/db/repo';
 import { exportHtml, exportJson, importBackup } from '@/features/backup/backup';
-import { askNotificationPermission, syncFeedTask } from '@/features/feeds/notify';
+import { askNotificationPermission, notificationsBlocked, syncFeedTask } from '@/features/feeds/notify';
 import { authenticate, canLock } from '@/features/lock/lock';
 import { MarkdownView } from '@/features/notes/MarkdownView';
 import { useTotals } from '@/features/stash/queries';
@@ -330,6 +330,15 @@ function FeedNotifyRows() {
   const toggleMuted = useSettings((s) => s.toggleMutedFeed);
   const { data: feeds } = useDbQuery(listFeeds, [], []);
   const [busy, setBusy] = useState(false);
+  // On in Stash but blocked in Android settings (checked again on return from there).
+  const [blocked, setBlocked] = useState(false);
+  useEffect(() => {
+    if (!on) return;
+    const look = () => void notificationsBlocked().then(setBlocked, () => {});
+    look();
+    const sub = AppState.addEventListener('change', (st) => st === 'active' && look());
+    return () => sub.remove();
+  }, [on]);
 
   const toggle = async () => {
     if (busy) return;
@@ -357,7 +366,9 @@ function FeedNotifyRows() {
     void syncFeedTask({ reschedule: true }).catch(() => {});
   };
 
-  const count = on ? 2 + feeds.length : 1;
+  const warn = on && blocked;
+  const first = warn ? 2 : 1;
+  const count = on ? first + 1 + feeds.length : 1;
   return (
     <>
       <Row
@@ -371,12 +382,22 @@ function FeedNotifyRows() {
         checked={on}
         trailing={<Switch value={on} onValueChange={() => void toggle()} decorative />}
       />
+      {warn && (
+        <Row
+          icon="notificationsOff"
+          title="Blocked in Android settings"
+          supporting="Stash can't show notifications, so it doesn't check. Tap to allow them."
+          index={1}
+          count={count}
+          onPress={() => void Linking.openSettings()}
+        />
+      )}
       {on && (
         <Row
           icon="schedule"
           title="Check about every"
           supporting="Timing is approximate: Android picks the moment and waits for a network. Phones that close background apps (vivo, Xiaomi, Oppo…) may check late or skip; allowing Stash to run in the background in battery settings helps."
-          index={1}
+          index={first}
           count={count}
         >
           <View style={styles.below}>
@@ -393,7 +414,7 @@ function FeedNotifyRows() {
               icon="rssFeed"
               title={f.title}
               supporting={notify ? 'Included' : 'Muted'}
-              index={2 + i}
+              index={first + 1 + i}
               count={count}
               onPress={() => toggleMuted(f.id)}
               role="switch"

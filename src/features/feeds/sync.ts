@@ -151,14 +151,20 @@ export async function refreshFeed(feed: Feed): Promise<number> {
 let inFlight: Promise<number> | null = null;
 
 /**
- * Refreshes feeds older than `olderThan` (default REFRESH_INTERVAL; all of them when `force`).
- * One run at a time.
+ * Refreshes feeds older than `olderThan` (default REFRESH_INTERVAL; all of them when `force`),
+ * except the ids in `skip`. One run at a time.
  */
-export function refreshFeeds({ force = false, olderThan = REFRESH_INTERVAL } = {}): Promise<number> {
+export function refreshFeeds({
+  force = false,
+  olderThan = REFRESH_INTERVAL,
+  skip = [] as readonly string[],
+} = {}): Promise<number> {
   if (inFlight) return inFlight;
   inFlight = (async () => {
     const now = Date.now();
-    const due = (await listFeeds()).filter((f) => force || !f.lastFetchedAt || now - f.lastFetchedAt.getTime() > olderThan);
+    const due = (await listFeeds()).filter(
+      (f) => !skip.includes(f.id) && (force || !f.lastFetchedAt || now - f.lastFetchedAt.getTime() > olderThan),
+    );
     let added = 0;
     for (let i = 0; i < due.length; i += CONCURRENCY) {
       const counts = await Promise.all(due.slice(i, i + CONCURRENCY).map(refreshFeed));

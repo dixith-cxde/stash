@@ -192,7 +192,8 @@ new-post notifications.
   `main` in package.json, so headless starts find it), refreshes feeds not fetched in the last
   30 min, then posts/replaces one notification: "7 new posts" / "Meta 4, The Verge 3" or
   "3 new posts from Meta" + top title (`newPosts.ts`, unit-tested). Only unread, unhidden,
-  unmuted articles stored after Feeds was last on screen (`feedsSeenAt`) count; nothing new →
+  unmuted articles stored after Feeds was last on screen (kv key `stash.feedsSeenAt`) count;
+  muted feeds aren't fetched; app start and the check share one migration (`src/db/migrate.ts`); nothing new →
   no notification. Tap → `/feeds?show=new&at=…` (`NotificationTaps` in the root layout).
   Settings: on/off (asks POST_NOTIFICATIONS on Android 13+ only then), every 2/4/8/12 h, mute per
   feed; text says it costs battery and that timing is approximate (vivo etc.). Opening Feeds

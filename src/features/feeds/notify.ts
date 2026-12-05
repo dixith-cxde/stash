@@ -9,18 +9,17 @@
  * `defineTask` must run when the JS bundle starts, also in a headless (no UI) start, so this
  * module is imported from the app entry (`index.ts`), not from a screen.
  */
-import { migrate } from 'drizzle-orm/expo-sqlite/migrator';
 import * as BackgroundTask from 'expo-background-task';
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
+import Storage from 'expo-sqlite/kv-store';
 import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
 
-import { db } from '@/db/client';
-import { feedItemsCreatedSince } from '@/db/repo';
+import { ensureMigrated } from '@/db/migrate';
+import { feedItemsCreatedSince, listFeeds } from '@/db/repo';
 import { useSettings } from '@/state/settings';
 
-import migrations from '../../../drizzle/migrations';
 import { groupByFeed, notificationText, unseenPosts } from './newPosts';
 import { refreshFeeds } from './sync';
 
@@ -28,12 +27,20 @@ export const FEED_TASK = 'stash.feed-check';
 const CHANNEL = 'new-posts';
 /** One notification, replaced by each check until it is opened or dismissed. */
 const NOTIFICATION_ID = 'stash.new-posts';
-/** Where a tap goes (see `useFeedNotificationTaps`). */
+/** Where a tap goes (see `NotificationTaps`). */
 export const NEW_POSTS_URL = '/feeds?show=new';
 /** Feeds refreshed in the app this recently are not fetched again by the check. */
 const FRESH_ENOUGH = 30 * 60 * 1000;
 
+/** kv-store key: last time Feeds was on screen (ms); articles stored before it were seen. */
+const SEEN_KEY = 'stash.feedsSeenAt';
+
 const NOTIFY_SUPPORTED = Platform.OS === 'android' || Platform.OS === 'ios';
+
+const seenAt = (): number | null => {
+  const v = Number(Storage.getItemSync(SEEN_KEY));
+  return Number.isFinite(v) && v > 0 ? v : null;
+};
 
 if (NOTIFY_SUPPORTED) {
   // While the app is open, still show the banner (the check may finish in the foreground).
@@ -58,14 +65,18 @@ export async function checkForNewPosts(): Promise<void> {
   // No permission: skip the network work too (battery).
   if (!(await Notifications.getPermissionsAsync()).granted) return;
   // A headless start may come before the app was opened after an update.
-  await migrate(db, migrations);
+  await ensureMigrated();
+
+  // Battery: muted feeds are not fetched; nothing to tell about means no network at all.
+  const { mutedFeeds } = useSettings.getState();
+  const feeds = await listFeeds();
+  if (!feeds.some((f) => !mutedFeeds.includes(f.id))) return;
 
   const started = Date.now();
-  const added = await refreshFeeds({ olderThan: FRESH_ENOUGH });
+  const added = await refreshFeeds({ olderThan: FRESH_ENOUGH, skip: mutedFeeds });
   if (!added) return;
 
-  const { feedsSeenAt, mutedFeeds } = useSettings.getState();
-  const since = feedsSeenAt ?? started;
+  const since = seenAt() ?? started;
   const posts = unseenPosts(await feedItemsCreatedSince(new Date(since)), since, mutedFeeds);
   // Only speak up when this check found something; the count includes earlier unopened ones.
   if (!posts.some((p) => p.createdAt >= started)) return;
@@ -124,6 +135,12 @@ export async function syncFeedTask({ reschedule = false } = {}): Promise<void> {
 
 /** Feeds is on screen: everything there is seen, so the notification is stale. */
 export function feedsSeen() {
-  useSettings.getState().markFeedsSeen();
+  Storage.setItemSync(SEEN_KEY, String(Date.now()));
   if (NOTIFY_SUPPORTED && useSettings.getState().feedNotify) void Notifications.dismissNotificationAsync(NOTIFICATION_ID).catch(() => {});
+}
+
+/** Notifications are on in Stash but blocked for the app in Android settings. */
+export async function notificationsBlocked(): Promise<boolean> {
+  if (!NOTIFY_SUPPORTED) return false;
+  return !(await Notifications.getPermissionsAsync()).granted;
 }

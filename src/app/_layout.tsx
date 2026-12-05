@@ -1,4 +1,3 @@
-import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { ShareIntentProvider } from 'expo-share-intent';
 import * as SplashScreen from 'expo-splash-screen';
@@ -8,7 +7,7 @@ import { Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 
-import { db } from '@/db/client';
+import { useDbMigrations } from '@/db/migrate';
 import { repairFileSizes } from '@/db/repo';
 import { CaptureListener } from '@/features/capture/CaptureListener';
 import { NotificationTaps } from '@/features/feeds/NotificationTaps';
@@ -20,8 +19,6 @@ import { AppThemeProvider, useAppTheme } from '@/theme/AppTheme';
 import { CrashScreen } from '@/ui/CrashScreen';
 import { PortalHost } from '@/ui/Portal';
 import { SnackbarHost } from '@/ui/Snackbar';
-
-import migrations from '../../drizzle/migrations';
 
 SplashScreen.preventAutoHideAsync();
 // Fade the splash into the first screen instead of cutting to it (Duration.medium2).
@@ -85,7 +82,7 @@ function ThemedStack() {
 export const unstable_settings = { initialRouteName: '(tabs)' };
 
 export default function RootLayout() {
-  const { success, error } = useMigrations(db, migrations);
+  const { success, error } = useDbMigrations();
 
   useEffect(() => {
     if (success || error) SplashScreen.hideAsync();

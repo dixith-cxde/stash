@@ -31,12 +31,9 @@ type Settings = {
   feedNotifyHours: FeedNotifyHours;
   /** Feed ids left out of the new-posts notification. */
   mutedFeeds: string[];
-  /** Last time the Feeds tab was on screen (ms): articles stored before this were seen. */
-  feedsSeenAt: number | null;
   setFeedNotify: (on: boolean) => void;
   setFeedNotifyHours: (h: FeedNotifyHours) => void;
   toggleMutedFeed: (feedId: string) => void;
-  markFeedsSeen: () => void;
   setAppLock: (on: boolean) => void;
   setLockAfter: (s: LockAfter) => void;
   setOnboarded: (on: boolean) => void;
@@ -64,12 +61,10 @@ export const useSettings = create<Settings>()(
       feedNotify: false,
       feedNotifyHours: 4,
       mutedFeeds: [],
-      feedsSeenAt: null,
       setFeedNotify: (feedNotify) => set({ feedNotify }),
       setFeedNotifyHours: (feedNotifyHours) => set({ feedNotifyHours }),
       toggleMutedFeed: (id) =>
         set((s) => ({ mutedFeeds: s.mutedFeeds.includes(id) ? s.mutedFeeds.filter((m) => m !== id) : [...s.mutedFeeds, id] })),
-      markFeedsSeen: () => set({ feedsSeenAt: Date.now() }),
       setAppLock: (appLock) => set({ appLock }),
       setLockAfter: (lockAfter) => set({ lockAfter }),
       setOnboarded: (onboarded) => set({ onboarded }),
