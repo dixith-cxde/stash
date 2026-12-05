@@ -200,6 +200,12 @@ new-post notifications.
   dismisses the notification. Notification icon `assets/images/notification-icon.png`.
   Test on device: dev build → `BackgroundTask.triggerTaskWorkerForTestingAsync()`.
 
+## Done 2026-12-05: releases in GitHub Actions
+- `.github/workflows/release.yml`: every push to `main` builds, signs, checks and publishes the
+  APK as the next minor version (1.4.0, 1.5.0…); `[major]` / `[skip release]` in a commit
+  message. Version logic + tests: `scripts/release-version.js`. Needs 4 repo secrets (see
+  docs/next-session.md). No more release builds on the laptop.
+
 ## Next
 Roadmap (in order, tracked at https://claude.ai/artifact/AimQzdGP6PGHB7FMd3RHHo): read-later queue
 on Home · highlights per item (jump to page, export) · search inside PDFs · duplicate warning +

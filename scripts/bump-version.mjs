@@ -5,8 +5,8 @@
  *   npm run version:bump            → patch (1.0.5 → 1.0.6)
  *   npm run version:bump -- minor   → 1.1.0
  *   npm run version:bump -- 2.0.0   → exact version
- * Then commit, tag `vX.Y.Z`, build the release APK and attach it to a GitHub release named
- * after the tag: the app's "Check for updates" reads the latest release and its .apk asset.
+ * Releases are automatic now (.github/workflows/release.yml bumps the minor version itself);
+ * use this only to jump ahead, e.g. `-- major`, then commit and push: CI releases that version.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 

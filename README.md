@@ -101,9 +101,10 @@ decided what shipped. Claude read the docs, wrote and changed the code, and ran 
 5. **Feedback became rules.** Corrections that should stick (haptics only on save, cancel and
    delete; calm tonal colors instead of a vivid palette; no attribution lines in commits) were
    saved to Claude's memory or the project rules, so later sessions follow them.
-6. **Releases.** Claude bumped the version in `app.json`, ran `expo prebuild` and the Gradle
-   release build, checked the APK signature and scanned it for secrets, then tagged the version
-   and published the APK as a GitHub release.
+6. **Releases.** Until v1.3.0 Claude bumped the version, built and signed the APK on the
+   laptop and published it. Since then GitHub Actions does it on every push to `main`
+   (`.github/workflows/release.yml`): next minor version, checks, signed build, signature and
+   secret check, GitHub release with the APK.
 
 ### If you want to work on it the same way
 

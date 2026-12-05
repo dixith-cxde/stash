@@ -1,0 +1,143 @@
+# Builds, signs and publishes the Android release APK on every push to main.
+#
+# Version: next minor after the newest vX.Y.Z tag (1.4.0 → 1.5.0). Put [major] in a commit
+# message (or run this workflow by hand with bump = major) for X+1.0.0; a higher version set
+# in app.json (`npm run version:bump -- major`) is used as is. [skip release] skips a push.
+# See scripts/release-version.js.
+#
+# Needs these repository secrets (Settings → Secrets and variables → Actions):
+#   STASH_KEYSTORE_BASE64        base64 of ~/.android/stash-release.jks
+#   STASH_UPLOAD_STORE_PASSWORD
+#   STASH_UPLOAD_KEY_ALIAS       (stash)
+#   STASH_UPLOAD_KEY_PASSWORD
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'LICENSE'
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump
+        type: choice
+        options: [minor, major]
+        default: minor
+
+# One release at a time, in push order; a newer push never cancels a build half-way.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  # The Stash release key (apksigner "certificate SHA-256 digest"); the build fails on any other.
+  RELEASE_CERT_SHA256: e485397aaca0e5caf8e41634e134a15b1450f9b6096eaffd41ea72c0a0b77a53
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # tags + history for the version and the release notes
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install
+        run: npm ci
+
+      - name: Pick version
+        id: version
+        env:
+          COMMIT_MESSAGES: ${{ toJSON(github.event.commits.*.message) }}
+          BUMP: ${{ inputs.bump || 'minor' }}
+        run: node scripts/release-version.js | tee -a "$GITHUB_OUTPUT"
+
+      - name: Typecheck, lint, test
+        if: steps.version.outputs.skip != 'true'
+        run: |
+          npx tsc --noEmit
+          npx expo lint
+          npx jest --ci
+
+      - name: Signing key
+        if: steps.version.outputs.skip != 'true'
+        env:
+          KEYSTORE: ${{ secrets.STASH_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STASH_UPLOAD_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.STASH_UPLOAD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.STASH_UPLOAD_KEY_PASSWORD }}
+        run: |
+          # Without the key Gradle would quietly sign with the debug key: refuse instead.
+          for v in KEYSTORE STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            [ -n "${!v}" ] || { echo "::error::Missing release signing secret ($v)"; exit 1; }
+          done
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/stash-release.jks"
+
+      - name: Prebuild
+        if: steps.version.outputs.skip != 'true'
+        run: CI=1 npx expo prebuild -p android --no-install --clean
+
+      - name: Build release APK
+        if: steps.version.outputs.skip != 'true'
+        working-directory: android
+        env:
+          ORG_GRADLE_PROJECT_STASH_UPLOAD_STORE_FILE: ${{ runner.temp }}/stash-release.jks
+          ORG_GRADLE_PROJECT_STASH_UPLOAD_STORE_PASSWORD: ${{ secrets.STASH_UPLOAD_STORE_PASSWORD }}
+          ORG_GRADLE_PROJECT_STASH_UPLOAD_KEY_ALIAS: ${{ secrets.STASH_UPLOAD_KEY_ALIAS }}
+          ORG_GRADLE_PROJECT_STASH_UPLOAD_KEY_PASSWORD: ${{ secrets.STASH_UPLOAD_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon
+
+      - name: Check APK (version, signature, secrets)
+        if: steps.version.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          CODE: ${{ steps.version.outputs.code }}
+          STORE_PASSWORD: ${{ secrets.STASH_UPLOAD_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.STASH_UPLOAD_KEY_PASSWORD }}
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/aapt2" dump badging "$apk" | grep -q "versionCode='$CODE' versionName='$VERSION'" \
+            || { echo "::error::APK is not $VERSION ($CODE)"; exit 1; }
+          "$tools/apksigner" verify --print-certs "$apk" | grep -q "SHA-256 digest: $RELEASE_CERT_SHA256" \
+            || { echo "::error::APK is not signed with the Stash release key"; exit 1; }
+          if unzip -p "$apk" | strings | grep -qF -e "$STORE_PASSWORD" -e "$KEY_PASSWORD"; then
+            echo "::error::A signing password ended up inside the APK"; exit 1
+          fi
+          cp "$apk" "stash-v$VERSION.apk"
+
+      - name: Publish release
+        if: steps.version.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+          PREVIOUS: ${{ steps.version.outputs.previous }}
+        run: |
+          range=${PREVIOUS:+$PREVIOUS..}HEAD
+          {
+            echo "## What's new"
+            git log --no-merges --pretty='- %s' "$range" | grep -viE '\[skip release\]' || true
+            echo
+            echo "## Install"
+            echo "Download \`stash-v$VERSION.apk\` below, or use Settings → Check for updates in Stash."
+          } > notes.md
+          gh release create "$TAG" "stash-v$VERSION.apk" --target "$GITHUB_SHA" --title "v$VERSION" --notes-file notes.md --latest

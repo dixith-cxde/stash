@@ -42,15 +42,17 @@ git), `docs/rebuild-plan.md` and `docs/animation.md`. Design canvas:
   user agrees.
 - App DB for inspection: `adb exec-out run-as app.stash.bookmarks cat files/SQLite/stash.db`
   (also `-wal` / `-shm`).
-- Release:
-  1. Bump `version` and `android.versionCode` in `app.json`.
-  2. Run `CI=1 npx expo prebuild -p android --no-install`.
-  3. In `android/`, run `JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a`.
-  4. Check the signature with `apksigner` (cert SHA-256 `e485397a…b77a53`).
-  5. Scan the APK for secrets.
-  6. Tag, then `gh release create vX --latest` with `stash-vX.apk`.
+- Release: automatic. Every push to `main` (except docs-only pushes) runs
+  `.github/workflows/release.yml`: next minor version after the newest `vX.Y.Z` tag (versionCode
+  = major·1e6 + minor·1e3 + patch, `scripts/release-version.js`), tsc/lint/jest, prebuild,
+  signed `assembleRelease`, version + signature (cert SHA-256 `e485397a…b77a53`) + secret checks,
+  tag and `gh release create` with `stash-vX.apk` and the commit subjects as notes.
+  `[major]` in a commit message (or a manual run with bump = major, or a higher app.json version
+  via `npm run version:bump -- major`) → X+1.0.0. `[skip release]` skips. Nothing is committed
+  back: app.json's version in the repo can lag the tags.
 - Signing: `~/.android/stash-release.jks`, with passwords in `~/.gradle/gradle.properties`
-  (`STASH_UPLOAD_*`). Both must be backed up.
+  (`STASH_UPLOAD_*`). Both must be backed up. CI has them as repository secrets
+  `STASH_KEYSTORE_BASE64` + `STASH_UPLOAD_STORE_PASSWORD` / `_KEY_ALIAS` / `_KEY_PASSWORD`.
 
 ## Tasks, in order
 
