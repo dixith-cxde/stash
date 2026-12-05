@@ -205,6 +205,11 @@ new-post notifications.
   APK as the next minor version (1.4.0, 1.5.0…); `[major]` / `[skip release]` in a commit
   message. Version logic + tests: `scripts/release-version.js`. Needs 4 repo secrets (see
   docs/next-session.md). No more release builds on the laptop.
+- Release crash fix (1.3.0 closed at launch): R8 stripped WorkManager's `WorkDatabase_Impl`
+  constructor (pulled in by expo-background-task, started by androidx.startup on every launch).
+  Keep rules in app.json `expo-build-properties.android.extraProguardRules`. Debug builds don't
+  minify, so only release builds crashed: check release-only changes with a release build
+  under a test app id (`applicationIdSuffix ".rtest"` in the generated build.gradle).
 
 ## Next
 Roadmap (in order, tracked at https://claude.ai/artifact/AimQzdGP6PGHB7FMd3RHHo): read-later queue

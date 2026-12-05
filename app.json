@@ -76,7 +76,8 @@
               "armeabi-v7a",
               "arm64-v8a"
             ],
-            "enableMinifyInReleaseBuilds": true
+            "enableMinifyInReleaseBuilds": true,
+            "extraProguardRules": "# WorkManager (expo-background-task) opens its Room database by reflection on every app start;\n# without these R8 strips the constructor and release builds crash at launch.\n-keep class * extends androidx.room.RoomDatabase { <init>(); }\n-keep class androidx.work.impl.WorkDatabase_Impl { *; }\n"
           }
         }
       ],
