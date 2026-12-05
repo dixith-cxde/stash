@@ -1,4 +1,4 @@
-import { argbFromHex, Hct, hexFromArgb, SchemeExpressive, SchemeTonalSpot, TonalPalette } from '@material/material-color-utilities';
+import { argbFromHex, Hct, hexFromArgb, SchemeTonalSpot, TonalPalette } from '@material/material-color-utilities';
 
 export const ROLES = [
   'primary', 'onPrimary', 'primaryContainer', 'onPrimaryContainer', 'inversePrimary',
@@ -31,14 +31,20 @@ const hex = (argb: number) => hexFromArgb(argb).toUpperCase();
 const cache = new Map<string, ColorRoles>();
 
 /**
- * Full Material palette from a seed using the *Expressive* scheme variant and the 2025
- * color spec: livelier hues than TonalSpot.
+ * Full Material palette from a seed: TonalSpot with the 2021 spec, the same calm scheme as
+ * the default Stash palette, so a custom seed only changes the hue. Surfaces stay near-neutral
+ * (chroma ≈ 6), primary carries the seed, secondary is a muted version of it and tertiary sits
+ * 60° around the wheel. STASH_SEED gives exactly STASH_PALETTE.
+ *
+ * Not SchemeExpressive (2025): it tints every surface with the seed (chroma 14–20), makes
+ * containers bright pastels and rotates secondary/tertiary far off the seed (a sky-blue seed
+ * got a pink-violet tertiary), so the whole app read as one loud color.
  */
-export function expressivePalette(seed: string, dark: boolean): ColorRoles {
-  const key = `${seed}:${dark}`;
+export function seedPalette(seed: string, dark: boolean): ColorRoles {
+  const key = `${seed.toUpperCase()}:${dark}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const scheme = new SchemeExpressive(Hct.fromInt(argbFromHex(seed)), dark, 0, '2025');
+  const scheme = new SchemeTonalSpot(Hct.fromInt(argbFromHex(seed)), dark, 0, '2021');
   const out = {} as ColorRoles;
   for (const role of ROLES) out[role] = hex((scheme as unknown as Record<ColorRole, number>)[role]);
   cache.set(key, out);
@@ -46,16 +52,9 @@ export function expressivePalette(seed: string, dark: boolean): ColorRoles {
 }
 
 /** The default Stash palette: TonalSpot (2021 spec) from STASH_SEED, both themes. */
-function tonalSpotPalette(seed: string, dark: boolean): ColorRoles {
-  const scheme = new SchemeTonalSpot(Hct.fromInt(argbFromHex(seed)), dark, 0, '2021');
-  const out = {} as ColorRoles;
-  for (const role of ROLES) out[role] = hex((scheme as unknown as Record<ColorRole, number>)[role]);
-  return out;
-}
-
 export const STASH_PALETTE: Record<'light' | 'dark', ColorRoles> = {
-  dark: tonalSpotPalette(STASH_SEED, true),
-  light: tonalSpotPalette(STASH_SEED, false),
+  dark: seedPalette(STASH_SEED, true),
+  light: seedPalette(STASH_SEED, false),
 };
 
 /** Colors for one collection, derived from its seed so they work in both themes. */
@@ -74,12 +73,12 @@ const toneCache = new Map<string, CollectionTones>();
  * The design's collection colors are one hue at fixed tones: dark theme container tone 30,
  * content tone 90, decoration tone 40 (e.g. purple #4F378B / #EADDFF / #6750A4).
  */
-export function collectionTones(seed: string, dark: boolean): CollectionTones {
-  const key = `${seed}:${dark}`;
+export function collectionTones(seed: string, dark: boolean, minChroma = 36): CollectionTones {
+  const key = `${seed}:${dark}:${minChroma}`;
   const hit = toneCache.get(key);
   if (hit) return hit;
   const hct = Hct.fromInt(argbFromHex(seed));
-  const palette = TonalPalette.fromHueAndChroma(hct.hue, Math.max(hct.chroma, 36));
+  const palette = TonalPalette.fromHueAndChroma(hct.hue, Math.max(hct.chroma, minChroma));
   const t = dark ? { container: 30, onContainer: 90, accent: 40 } : { container: 90, onContainer: 10, accent: 80 };
   const out = {
     container: hex(palette.tone(t.container)),
@@ -90,12 +89,28 @@ export function collectionTones(seed: string, dark: boolean): CollectionTones {
   return out;
 }
 
+export type ThemeRole = 'primary' | 'secondary' | 'tertiary';
+
+/**
+ * Collection-style tones taken from the current theme instead of a fixed seed (smart views):
+ * container and content are the role's own container pair, the decoration is the same hue at
+ * the role's chroma, so it follows Stash, wallpaper and custom colors alike.
+ */
+export function roleTones(colors: ColorRoles, role: ThemeRole, dark: boolean): CollectionTones {
+  const on = { primary: 'onPrimaryContainer', secondary: 'onSecondaryContainer', tertiary: 'onTertiaryContainer' } as const;
+  return {
+    container: colors[`${role}Container`],
+    onContainer: colors[on[role]],
+    accent: collectionTones(colors[role], dark, 0).accent,
+  };
+}
+
 /** Seeds users can pick for a collection (purple, rose, blue, olive, green, terracotta…). */
 export const COLLECTION_SEEDS = [
   '#6750A4', '#7D5260', '#2E5E8C', '#776500', '#2F6A51', '#8B4A33', '#006A6A', '#984061',
 ] as const;
 
-/** Expressive seed palette offered in Settings (besides dynamic color). */
+/** Seed colors offered for Settings → Color → Custom (besides the Stash palette and wallpaper). */
 export const SEED_COLORS = [STASH_SEED, '#6750A4', '#B3261E', '#7D5260', '#006A6A', '#386A20', '#8B5000', '#0061A4', '#984061'];
 
 /** `#RRGGBB` + alpha 0..1 → `#RRGGBBAA`. */

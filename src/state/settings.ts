@@ -7,7 +7,7 @@ export type LockAfter = 0 | 60 | 300;
 export type HomeLayout = 'cards' | 'compact';
 /** Hours between background checks for new feed posts. */
 export type FeedNotifyHours = 2 | 4 | 8 | 12;
-/** stash = the design's palette · wallpaper = Android dynamic color · seed = Expressive scheme from seedColor. */
+/** stash = the design's palette · wallpaper = Android dynamic color · seed = TonalSpot scheme from seedColor (see seedPalette). */
 export type ColorSource = 'stash' | 'wallpaper' | 'seed';
 
 type Settings = {
@@ -85,5 +85,3 @@ export const useSettings = create<Settings>()(
   ),
 );
 
-/** Expressive seed palette offered in Settings (besides dynamic color). */
-export const SEED_COLORS = ['#6750A4', '#B3261E', '#7D5260', '#006A6A', '#386A20', '#8B5000', '#0061A4', '#984061'];

@@ -18,7 +18,7 @@ import { TransitionScreen, useTransitionClose } from '@/motion/transition/Transi
 import { Shape } from '@/shapes/Shape';
 import { useAppTheme } from '@/theme/AppTheme';
 import type { IconName } from '@/theme/icons';
-import { collectionTones } from '@/theme/palette';
+import { collectionTones, roleTones, type ThemeRole } from '@/theme/palette';
 import { Layout } from '@/theme/tokens';
 import { ActionSheet } from '@/ui/ActionSheet';
 import { BackPill, HeroIconButton } from '@/ui/BackPill';
@@ -34,18 +34,25 @@ import { Text } from '@/ui/Text';
 
 type Scope = {
   title: string;
-  seed: string;
+  /** Fixed hue (folders, tags, highlights), or… */
+  seed?: string;
+  /** …a theme role, so the page follows Stash, wallpaper and custom colors (smart views). */
+  role?: ThemeRole;
   icon: IconName;
   filter: SmartFilter;
   folder?: Folder;
   highlightsOnly?: boolean;
 };
 
-/** Smart views live at /collection/all|pdfs|notes|highlights; anything else is a folder id. */
+/**
+ * Smart views live at /collection/all|pdfs|notes|highlights; anything else is a folder id.
+ * Their colors come from the theme roles (matching the Library tiles), not fixed seeds.
+ * Highlights keep the yellow marker hue.
+ */
 const SMART: Record<string, Omit<Scope, 'folder'>> = {
-  all: { title: 'All items', seed: '#6750A4', icon: 'gridView', filter: {} },
-  pdfs: { title: 'PDFs', seed: '#7D5260', icon: 'pictureAsPdf', filter: { types: ['pdf'] } },
-  notes: { title: 'Notes', seed: '#625B71', icon: 'markdown', filter: { types: ['text'] } },
+  all: { title: 'All items', role: 'primary', icon: 'gridView', filter: {} },
+  pdfs: { title: 'PDFs', role: 'tertiary', icon: 'pictureAsPdf', filter: { types: ['pdf'] } },
+  notes: { title: 'Notes', role: 'secondary', icon: 'markdown', filter: { types: ['text'] } },
   highlights: { title: 'Highlights', seed: '#776500', icon: 'inkHighlighter', filter: {}, highlightsOnly: true },
 };
 
@@ -109,7 +116,7 @@ function CollectionBody() {
   const insets = useSafeAreaInsets();
   const close = useTransitionClose();
   const { scope } = useScope(id);
-  const tone = collectionTones(scope?.seed ?? '#6750A4', dark);
+  const tone = scope?.seed ? collectionTones(scope.seed, dark) : roleTones(colors, scope?.role ?? 'primary', dark);
   const { data: feed } = useFeed(scope?.filter ?? { folderId: '__none__' }, { highlights: 'none' });
   const { data: hls } = useDbQuery(() => (scope?.highlightsOnly ? queryHighlights({ standalone: true }) : Promise.resolve([])), [scope?.highlightsOnly], []);
   const [filter, setFilter] = useState<FeedFilter>('all');

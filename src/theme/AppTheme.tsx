@@ -4,20 +4,20 @@ import { AppState, useColorScheme } from 'react-native';
 import { useSettings } from '@/state/settings';
 
 import { ExpressiveModule } from '../../modules/expressive';
-import { type ColorRole, type ColorRoles, DEFAULT_SEED, expressivePalette, ROLES, STASH_PALETTE } from './palette';
+import { type ColorRole, type ColorRoles, DEFAULT_SEED, seedPalette, ROLES, STASH_PALETTE } from './palette';
 
 type AppTheme = { colors: ColorRoles; dark: boolean };
 
 const ThemeContext = createContext<AppTheme | null>(null);
 
 /**
- * Wallpaper colors from the platform. The seed fills every role with the Expressive scheme;
- * on Android 14+ the platform's own role colors replace them so Stash matches the system.
+ * Wallpaper colors from the platform. The seed fills every role with the same TonalSpot scheme
+ * as the Stash palette; on Android 14+ the platform's own role colors replace them so Stash matches the system.
  */
 function dynamicPalette(dark: boolean): ColorRoles | null {
   const native = ExpressiveModule?.getDynamicColors(dark);
   if (!native?.seed) return null;
-  const out = { ...expressivePalette(native.seed, dark) };
+  const out = { ...seedPalette(native.seed, dark) };
   for (const role of ROLES) {
     const value = native[role];
     if (value) out[role as ColorRole] = value;
@@ -35,7 +35,7 @@ function useForegroundTick() {
   return tick;
 }
 
-/** Resolves the palette once at the root: the Stash palette, wallpaper color, or an Expressive seed. */
+/** Resolves the palette once at the root: the Stash palette, wallpaper color, or a custom seed. */
 export function AppThemeProvider({ children }: { children: React.ReactNode }) {
   const mode = useSettings((s) => s.themeMode);
   const source = useSettings((s) => s.colorSource);
@@ -50,7 +50,7 @@ export function AppThemeProvider({ children }: { children: React.ReactNode }) {
       source === 'wallpaper'
         ? (dynamicPalette(dark) ?? stash)
         : source === 'seed'
-          ? expressivePalette(seed ?? DEFAULT_SEED, dark)
+          ? seedPalette(seed ?? DEFAULT_SEED, dark)
           : stash;
     return { colors, dark };
     // tick re-reads the wallpaper colors after the app comes back.
