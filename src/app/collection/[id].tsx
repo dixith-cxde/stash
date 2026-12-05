@@ -8,8 +8,7 @@ import { useDbQuery } from '@/db/hooks';
 import { deleteFolder, getFolder, listTags, queryHighlights } from '@/db/repo';
 import type { Bookmark, Folder, SmartFilter } from '@/db/schema';
 import { HighlightCard, ItemRow, ItemTile } from '@/features/collections/ItemViews';
-import { FolderRail } from '@/features/folders/FolderCards';
-import { useDirs } from '@/features/folders/model';
+import { FolderRow, FolderTile } from '@/features/folders/FolderCards';
 import { bookmarkKey, highlightKey, ItemSelection } from '@/features/select/ItemSelection';
 import { SelectionScope, useSelectionMode, useSelectionStore } from '@/features/select/store';
 import { type FeedFilter, folderIcon, folderSeed, matchesFilter, seedFor, TYPE_COUNT_LABEL } from '@/features/stash/model';
@@ -119,17 +118,24 @@ function CollectionBody() {
   const close = useTransitionClose();
   const { scope } = useScope(id);
   const tone = scope?.seed ? collectionTones(scope.seed, dark) : roleTones(colors, scope?.role ?? 'primary', dark);
-  const { data: feed } = useFeed(scope?.filter ?? { folderId: '__none__' }, { highlights: 'none' });
+  // A collection lists its folders among its items; what's inside them shows in the folder.
+  const { data: feed } = useFeed(scope?.filter ?? { folderId: '__none__' }, {
+    highlights: 'none',
+    folders: scope?.folder ? { collectionId: scope.folder.id } : undefined,
+  });
   const { data: hls } = useDbQuery(() => (scope?.highlightsOnly ? queryHighlights({ standalone: true }) : Promise.resolve([])), [scope?.highlightsOnly], []);
   const [filter, setFilter] = useState<FeedFilter>('all');
   const [grid, setGrid] = useState(false);
   const [menu, setMenu] = useState(false);
   const [sort, setSort] = useState<ItemSort>('recent');
-  // This collection's folders (their items may come from other collections too).
-  const { data: dirs } = useDirs({ collectionId: scope?.folder?.id ?? '__none__' });
 
   const items = feed.flatMap((f) => (f.kind === 'bookmark' && matchesFilter(f, filter) ? [f.item] : [])).sort(ITEM_SORTS[sort].by);
   const all = feed.flatMap((f) => (f.kind === 'bookmark' ? [f.item] : []));
+  // Folders come first, like in a file manager; type filters show items only.
+  const dirs = filter === 'all' ? feed.flatMap((f) => (f.kind === 'folder' ? [f.dir] : [])) : [];
+  type Entry = { kind: 'dir'; d: (typeof dirs)[number] } | { kind: 'item'; b: (typeof items)[number] };
+  const entries: Entry[] = [...dirs.map((d): Entry => ({ kind: 'dir', d })), ...items.map((b): Entry => ({ kind: 'item', b }))];
+  const entryKey = (e: Entry) => (e.kind === 'dir' ? `d:${e.d.id}` : e.b.id);
   // Long press an item (or highlight) to select; the selection bar floats at the bottom.
   const selection = useSelectionStore();
   const shownHighlights = scope?.highlightsOnly ? hls : [];
@@ -199,15 +205,6 @@ function CollectionBody() {
               <IconButton icon="share" accessibilityLabel="Share collection" variant="tonal" size={52} corners={[10, 26, 26, 10]} onPress={share} />
             </View>
 
-            {scope?.folder && (
-              <View style={{ paddingTop: 20 }}>
-                <Text variant="titleSmallEmphasized" color="primary" style={{ paddingHorizontal: Layout.gutter + 4, paddingBottom: 10 }}>
-                  Folders
-                </Text>
-                <FolderRail dirs={dirs} newParams={{ collectionId: scope.folder.id }} />
-              </View>
-            )}
-
             <View style={styles.filterRow}>
               <View style={{ flex: 1 }}>
                 <ButtonGroup items={FILTERS} value={filter} onChange={setFilter} accessibilityLabel="Filter by type" />
@@ -242,24 +239,22 @@ function CollectionBody() {
             ) : (
               <EmptyState title="No highlights yet" body="Select text in any app and choose “Save to Stash”." />
             )
-          ) : items.length === 0 ? (
+          ) : entries.length === 0 ? (
             <EmptyState title="Nothing here yet" body="Tap Add to save a link, note or file into this collection." />
           ) : grid ? (
             <View style={{ gap: Layout.gridGap }}>
-              {pairs(items).map((row, i) => (
-                <Animated.View key={row.map((b) => b.id).join('|')} layout={reflow} entering={enterRiseAt(i)} exiting={exitShrink} style={{ flexDirection: 'row', gap: Layout.gridGap }}>
-                  {row.map((b) => (
-                    <ItemTile key={b.id} b={b} />
-                  ))}
+              {pairs(entries).map((row, i) => (
+                <Animated.View key={row.map(entryKey).join('|')} layout={reflow} entering={enterRiseAt(i)} exiting={exitShrink} style={{ flexDirection: 'row', gap: Layout.gridGap }}>
+                  {row.map((e) => (e.kind === 'dir' ? <FolderTile key={entryKey(e)} d={e.d} /> : <ItemTile key={e.b.id} b={e.b} />))}
                   {row.length === 1 && <View style={{ flex: 1 }} />}
                 </Animated.View>
               ))}
             </View>
           ) : (
             <View style={{ gap: 4 }}>
-              {items.map((b, i) => (
-                <Animated.View key={b.id} layout={reflow} entering={enterRiseAt(i)} exiting={exitShrink}>
-                  <ItemRow b={b} />
+              {entries.map((e, i) => (
+                <Animated.View key={entryKey(e)} layout={reflow} entering={enterRiseAt(i)} exiting={exitShrink}>
+                  {e.kind === 'dir' ? <FolderRow d={e.d} /> : <ItemRow b={e.b} />}
                 </Animated.View>
               ))}
             </View>
@@ -275,6 +270,11 @@ function CollectionBody() {
           title={scope.title}
           onDismiss={() => setMenu(false)}
           actions={[
+            {
+              label: 'New folder',
+              icon: 'createNewFolder',
+              onPress: () => router.push({ pathname: '/folder/new', params: { collectionId: scope.folder!.id } }),
+            },
             {
               label: 'Edit collection',
               icon: 'edit',

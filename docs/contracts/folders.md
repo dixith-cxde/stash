@@ -14,8 +14,10 @@ contract keeps the two from colliding.
   - A folder may belong to a collection (`dirs.collection_id`, set null on collection delete)
     and may nest in another folder (`dirs.parent_id`).
   - Deleting a folder keeps its items (dir_id → null) and lifts its subfolders to its parent.
-- Home shows folders (top level, `parent_id is null`) instead of the collection carousel.
-  Collections stay in the Library tab.
+- Folders are listed among the items, like a file manager: Home's feed shows top-level
+  folders first, next to links/notes/files; a collection's item list shows its folders; a
+  folder page shows its subfolders. Items inside a listed folder show only inside it.
+  Collections are unchanged (Home carousel, Library).
 
 ## Files owned by `feat/folders` (others: please don't edit)
 
@@ -23,7 +25,8 @@ contract keeps the two from colliding.
 - `drizzle/0006_*` + `drizzle/meta/*` + `drizzle/migrations.js` (migration 0006 is taken)
 - `src/db/repo.ts` "Folders (dirs)" section, `src/db/filters.ts` (`dirId` clause)
 - `src/features/folders/**`, `src/app/folder/**`
-- `src/app/(tabs)/index.tsx` (Home: folder section)
+- `src/features/stash/model.ts` + `queries.ts` (`FeedItem` kind `folder`, `useFeed` `folders` option)
+- `src/app/(tabs)/index.tsx` (Home feed lists folders)
 - `src/features/select/ItemSelection.tsx` (Move to folder action)
 - `src/features/backup/backup.ts` (dumps/imports `dirs`)
 
@@ -32,7 +35,7 @@ contract keeps the two from colliding.
 - `src/app/_layout.tsx`: two `Stack.Screen` lines for `folder/[id]` and `folder/new`.
 - `src/app/capture.tsx`: `dirId` param, and a "Put them in a new folder" switch when several
   files are picked (only in `FileFields` and `save()`; no input-component changes).
-- `src/app/collection/[id].tsx`: a Folders row for that collection's folders.
+- `src/app/collection/[id].tsx`: folders listed in the item list; "New folder" in its menu.
 
 ## Rules for the others
 

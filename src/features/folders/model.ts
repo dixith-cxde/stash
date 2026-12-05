@@ -1,5 +1,5 @@
 import { useDbQuery } from '@/db/hooks';
-import { type DirNode, type DirOption, dirTree, listDirs } from '@/db/repo';
+import { type DirNode, type DirOption, dirTree } from '@/db/repo';
 import type { Dir } from '@/db/schema';
 import { seedFor } from '@/features/stash/model';
 import { plural } from '@/lib/format';
@@ -15,11 +15,6 @@ export function dirSummary(d: Pick<DirNode, 'itemCount' | 'childCount'>): string
   const parts = [plural(d.itemCount, 'item')];
   if (d.childCount) parts.push(plural(d.childCount, 'folder'));
   return parts.join(' · ');
-}
-
-/** Folders under a parent (null = top level), or the top folders of one collection. */
-export function useDirs(opts: { parentId?: string | null; collectionId?: string }) {
-  return useDbQuery(() => listDirs(opts), [opts.parentId, opts.collectionId], [] as DirNode[]);
 }
 
 export function useDirTree() {

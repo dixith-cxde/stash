@@ -5,14 +5,13 @@ import { View } from 'react-native';
 import Animated, { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { FolderGrid } from '@/features/folders/FolderCards';
-import { useDirs } from '@/features/folders/model';
+import { CollectionCarousel } from '@/features/collections/CollectionCarousel';
 import { Masonry } from '@/features/feed/Masonry';
 import { ItemSelection } from '@/features/select/ItemSelection';
 import { SelectionScope, useSelectionMode, useSelectionStore } from '@/features/select/store';
 import { HomeTour } from '@/features/onboarding/HomeTour';
 import { type FeedFilter, matchesFilter } from '@/features/stash/model';
-import { useFeed, useTotals } from '@/features/stash/queries';
+import { useCollections, useFeed, useTotals } from '@/features/stash/queries';
 import { dailyUpdateCheck, installRelease } from '@/features/updates/updates';
 import { useChromeScroll } from '@/motion/ScrollChrome';
 import { useSettings } from '@/state/settings';
@@ -40,14 +39,14 @@ export default function Home() {
   const scrollY = useSharedValue(0);
   const onScroll = useChromeScroll(scrollY);
   const { data: totals } = useTotals();
-  // Home shows folders (top level); collections live in Library.
-  const { data: folders } = useDirs({ parentId: null });
-  const { data: feed, loading } = useFeed({});
+  const { data: collections } = useCollections();
+  // Folders sit among the items (folders first); what's inside a folder shows only in it.
+  const { data: feed, loading } = useFeed({}, { folders: 'home' });
   const [filter, setFilter] = useState<FeedFilter>('all');
   const visible = feed.filter((f) => matchesFilter(f, filter));
   // Long press a card to start selecting; the selection bar replaces the nav bar meanwhile.
   const selection = useSelectionStore();
-  useSelectionMode(selection, visible.map((f) => f.key));
+  useSelectionMode(selection, visible.flatMap((f) => (f.kind === 'folder' ? [] : [f.key])));
   const shownBookmarks = visible.flatMap((f) => (f.kind === 'bookmark' ? [f.item] : []));
   const shownHighlights = visible.flatMap((f) => (f.kind === 'highlight' ? [f.highlight] : []));
   // First launch: the welcome pages, then a short tour of Home.
@@ -89,12 +88,7 @@ export default function Home() {
           <TopRow leading={<Brand detail={`${totals.all} saved · ${totals.unread} to read`} />} trailing={<SettingsButton />} />
           <SearchPill href="/find" />
 
-          <View style={{ paddingTop: 16 }}>
-            <Text variant="titleSmallEmphasized" color="primary" style={{ paddingHorizontal: Layout.gutter + 4, paddingBottom: 10 }}>
-              Folders
-            </Text>
-            <FolderGrid dirs={folders} />
-          </View>
+          <CollectionCarousel collections={collections} />
 
           <View style={{ paddingHorizontal: Layout.gutter, paddingTop: 20, paddingBottom: 12 }}>
             <ButtonGroup items={FILTERS} value={filter} onChange={setFilter} accessibilityLabel="Filter by type" />

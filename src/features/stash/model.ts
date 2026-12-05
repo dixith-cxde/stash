@@ -1,5 +1,5 @@
 /** Pure helpers shared by the Stash screens (no React, unit-testable). */
-import type { BookmarkWithTags, HighlightWithTags } from '@/db/repo';
+import type { BookmarkWithTags, DirNode, HighlightWithTags } from '@/db/repo';
 import type { BookmarkType, Folder } from '@/db/schema';
 import { hostOf } from '@/features/capture/normalize';
 import { fileGlyph, fileLabel, headLines, markdownPlain, textFileKind } from '@/features/files/kinds';
@@ -120,13 +120,16 @@ export function filePreview(b: KindFields & Pick<BookmarkWithTags, 'content'>, l
 
 export type FeedItem =
   | { kind: 'bookmark'; key: string; at: number; item: BookmarkWithTags; highlightCount: number }
-  | { kind: 'highlight'; key: string; at: number; highlight: HighlightWithTags };
+  | { kind: 'highlight'; key: string; at: number; highlight: HighlightWithTags }
+  /** A folder listed among the items, like in a file manager; its items show inside it. */
+  | { kind: 'folder'; key: string; at: number; dir: DirNode };
 
-/** Newest first, bookmarks and highlights interleaved. */
+/** Folders first (like a file manager), then bookmarks and highlights interleaved, newest first. */
 export function mergeFeed(
   items: BookmarkWithTags[],
   highlights: HighlightWithTags[],
   counts: Map<string, number>,
+  dirs: DirNode[] = [],
 ): FeedItem[] {
   const out: FeedItem[] = [
     ...items.map<FeedItem>((item) => ({
@@ -143,7 +146,8 @@ export function mergeFeed(
       highlight,
     })),
   ];
-  return out.sort((a, b) => b.at - a.at);
+  out.sort((a, b) => b.at - a.at);
+  return [...dirs.map<FeedItem>((dir) => ({ kind: 'folder', key: `d:${dir.id}`, at: dir.updatedAt.getTime(), dir })), ...out];
 }
 
 /** Home / Collection type filters. */
@@ -151,6 +155,7 @@ export type FeedFilter = 'all' | 'links' | 'pdfs' | 'notes' | 'quotes';
 
 export function matchesFilter(f: FeedItem, filter: FeedFilter): boolean {
   if (filter === 'all') return true;
+  if (f.kind === 'folder') return false;
   if (f.kind === 'highlight') return filter === 'quotes';
   const k = cardKind(f.item);
   if (filter === 'links') return k === 'link' || k === 'video';
@@ -161,6 +166,7 @@ export function matchesFilter(f: FeedItem, filter: FeedFilter): boolean {
 
 /** Rough rendered height of a feed card, used to balance the two masonry columns. */
 export function estimateHeight(f: FeedItem): number {
+  if (f.kind === 'folder') return 142;
   if (f.kind === 'highlight') return 110 + Math.min(4, Math.ceil(f.highlight.text.length / 32)) * 24;
   switch (cardKind(f.item)) {
     case 'pdf':

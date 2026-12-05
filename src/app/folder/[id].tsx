@@ -7,9 +7,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDbQuery } from '@/db/hooks';
 import { deleteDir, dirMoveTargets, dirPath, type DirOption, updateDir } from '@/db/repo';
 import { ItemRow, ItemTile } from '@/features/collections/ItemViews';
-import { FolderGrid } from '@/features/folders/FolderCards';
+import { FolderRow, FolderTile } from '@/features/folders/FolderCards';
 import { FolderPicker } from '@/features/folders/FolderPicker';
-import { dirIcon, dirSeed, useDirs } from '@/features/folders/model';
+import { dirIcon, dirSeed } from '@/features/folders/model';
 import { bookmarkKey, ItemSelection } from '@/features/select/ItemSelection';
 import { SelectionScope, useSelectionMode, useSelectionStore } from '@/features/select/store';
 import { type FeedFilter, matchesFilter } from '@/features/stash/model';
@@ -60,9 +60,9 @@ function FolderBody() {
   const close = useTransitionClose();
   const { data: path, loading } = useDbQuery(() => dirPath(id), [id], []);
   const dir = path.at(-1);
-  const { data: subdirs } = useDirs({ parentId: id });
   const { data: collections } = useCollections();
-  const { data: feed } = useFeed({ dirId: id }, { highlights: 'none' });
+  // Subfolders are listed first among the items, like in a file manager.
+  const { data: feed } = useFeed({ dirId: id }, { highlights: 'none', folders: { parentId: id } });
   const [filter, setFilter] = useState<FeedFilter>('all');
   const [grid, setGrid] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -71,6 +71,13 @@ function FolderBody() {
 
   const all = feed.flatMap((f) => (f.kind === 'bookmark' ? [f.item] : []));
   const items = feed.flatMap((f) => (f.kind === 'bookmark' && matchesFilter(f, filter) ? [f.item] : []));
+  const subdirs = feed.flatMap((f) => (f.kind === 'folder' ? [f.dir] : []));
+  type Entry = { kind: 'dir'; d: (typeof subdirs)[number] } | { kind: 'item'; b: (typeof items)[number] };
+  const entries: Entry[] = [
+    ...(filter === 'all' ? subdirs : []).map((d): Entry => ({ kind: 'dir', d })),
+    ...items.map((b): Entry => ({ kind: 'item', b })),
+  ];
+  const entryKey = (e: Entry) => (e.kind === 'dir' ? `d:${e.d.id}` : e.b.id);
   const selection = useSelectionStore();
   const { active: selecting } = useSelectionMode(selection, items.map((b) => bookmarkKey(b.id)));
   const collection = dir?.collectionId ? collections.find((c) => c.id === dir.collectionId) : undefined;
@@ -157,15 +164,6 @@ function FolderBody() {
           <IconButton icon="share" accessibilityLabel="Share folder" variant="tonal" size={52} corners={[10, 26, 26, 10]} onPress={share} />
         </View>
 
-        {subdirs.length > 0 && (
-          <View style={{ paddingTop: 20 }}>
-            <Text variant="titleSmallEmphasized" color="primary" style={styles.section}>
-              Folders
-            </Text>
-            <FolderGrid dirs={subdirs} newParams={{ parentId: dir.id }} />
-          </View>
-        )}
-
         <View style={styles.filterRow}>
           <View style={{ flex: 1 }}>
             <ButtonGroup items={FILTERS} value={filter} onChange={setFilter} accessibilityLabel="Filter by type" />
@@ -181,33 +179,31 @@ function FolderBody() {
 
         <SelectionScope value={selection}>
           <View style={{ paddingHorizontal: Layout.gutter }}>
-            {items.length === 0 ? (
+            {entries.length === 0 ? (
               <EmptyState
                 title="Nothing in this folder yet"
                 body="Tap Add to save into it, or long-press items anywhere and choose Move to folder."
               />
             ) : grid ? (
               <View style={{ gap: Layout.gridGap }}>
-                {pairs(items).map((row, i) => (
+                {pairs(entries).map((row, i) => (
                   <Animated.View
-                    key={row.map((b) => b.id).join('|')}
+                    key={row.map(entryKey).join('|')}
                     layout={reflow}
                     entering={enterRiseAt(i)}
                     exiting={exitShrink}
                     style={{ flexDirection: 'row', gap: Layout.gridGap }}
                   >
-                    {row.map((b) => (
-                      <ItemTile key={b.id} b={b} />
-                    ))}
+                    {row.map((e) => (e.kind === 'dir' ? <FolderTile key={entryKey(e)} d={e.d} /> : <ItemTile key={e.b.id} b={e.b} />))}
                     {row.length === 1 && <View style={{ flex: 1 }} />}
                   </Animated.View>
                 ))}
               </View>
             ) : (
               <View style={{ gap: 4 }}>
-                {items.map((b, i) => (
-                  <Animated.View key={b.id} layout={reflow} entering={enterRiseAt(i)} exiting={exitShrink}>
-                    <ItemRow b={b} />
+                {entries.map((e, i) => (
+                  <Animated.View key={entryKey(e)} layout={reflow} entering={enterRiseAt(i)} exiting={exitShrink}>
+                    {e.kind === 'dir' ? <FolderRow d={e.d} /> : <ItemRow b={e.b} />}
                   </Animated.View>
                 ))}
               </View>
@@ -321,6 +317,5 @@ const styles = StyleSheet.create({
   heroIcon: { width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   crumbs: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', marginLeft: -6, marginBottom: 12 },
   actions: { flexDirection: 'row', gap: 4, paddingHorizontal: Layout.gutter, paddingTop: 16 },
-  section: { paddingHorizontal: Layout.gutter + 4, paddingBottom: 10 },
   filterRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: Layout.gutter, paddingTop: 20, paddingBottom: 12 },
 });

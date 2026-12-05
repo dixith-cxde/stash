@@ -1,14 +1,10 @@
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
-import { ScrollView as GHScrollView } from 'react-native-gesture-handler';
 
 import type { DirNode } from '@/db/repo';
 import { useAppTheme } from '@/theme/AppTheme';
 import { collectionTones } from '@/theme/palette';
-import { Layout } from '@/theme/tokens';
 import { Ico } from '@/ui/Ico';
-import { PressableSurface } from '@/ui/PressableSurface';
 import { Text } from '@/ui/Text';
 import { TransformCard } from '@/ui/TransformCard';
 
@@ -60,65 +56,58 @@ export function FolderCard({ d, width, height = 132 }: { d: DirNode; width?: num
   );
 }
 
-/** The dashed "New folder" tile at the end of a folder grid or rail. */
-export function NewFolderTile({
-  width,
-  height = 132,
-  params,
-}: {
-  width?: number;
-  height?: number;
-  params?: { parentId?: string; collectionId?: string };
-}) {
-  const { colors } = useAppTheme();
+/** A folder as a row in an item list (same size as ItemRow, next to files and links). */
+export function FolderRow({ d }: { d: DirNode }) {
+  const { colors, dark } = useAppTheme();
+  const tone = collectionTones(dirSeed(d), dark);
   return (
-    <View style={[{ height: height + TAB_H, paddingTop: TAB_H }, width ? { width } : { flex: 1 }]}>
-      <PressableSurface
-        corner={24}
-        accessibilityRole="button"
-        accessibilityLabel="New folder"
-        onPress={() => router.push({ pathname: '/folder/new', params: params ?? {} })}
-        style={[styles.newTile, { height, borderColor: colors.outlineVariant }]}
-      >
-        <Ico name="createNewFolder" size={26} color={colors.primary} />
-        <Text variant="labelLargeEmphasized" color="primary">
-          New folder
-        </Text>
-      </PressableSurface>
-    </View>
-  );
-}
-
-/** Folders two to a row, with a New folder tile last (Home, folder pages). */
-export function FolderGrid({ dirs, newParams }: { dirs: DirNode[]; newParams?: { parentId?: string; collectionId?: string } }) {
-  const cells: (DirNode | 'new')[] = [...dirs, 'new'];
-  const rows: (DirNode | 'new')[][] = [];
-  for (let i = 0; i < cells.length; i += 2) rows.push(cells.slice(i, i + 2));
-  return (
-    <View style={{ gap: Layout.gridGap, paddingHorizontal: Layout.gutter }}>
-      {rows.map((row) => (
-        <View key={row.map((c) => (c === 'new' ? 'new' : c.id)).join('|')} style={{ flexDirection: 'row', gap: Layout.gridGap }}>
-          {row.map((c) => (c === 'new' ? <NewFolderTile key="new" params={newParams} /> : <FolderCard key={c.id} d={c} />))}
-          {row.length === 1 && <View style={{ flex: 1 }} />}
-        </View>
-      ))}
-    </View>
-  );
-}
-
-/** One horizontal rail of folders (collection pages), with New folder at the end. */
-export function FolderRail({ dirs, newParams }: { dirs: DirNode[]; newParams?: { parentId?: string; collectionId?: string } }) {
-  return (
-    <GHScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{ gap: Layout.gridGap, paddingHorizontal: Layout.gutter }}
+    <TransformCard
+      href={`/folder/${d.id}`}
+      color={colors.surfaceContainer}
+      corner={20}
+      accessibilityLabel={`Folder ${d.name}, ${dirSummary(d)}`}
+      contentStyle={styles.row}
     >
-      {dirs.map((d) => (
-        <FolderCard key={d.id} d={d} width={168} height={112} />
-      ))}
-      <NewFolderTile width={128} height={112} params={newParams} />
-    </GHScrollView>
+      <View style={[styles.rowArt, { backgroundColor: tone.container }]}>
+        <Ico name={dirIcon(d)} size={26} color={tone.onContainer} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text variant="labelMedium" color="onSurfaceVariant" numberOfLines={1}>
+          {`Folder · ${dirSummary(d)}`}
+        </Text>
+        <Text variant="labelLargeEmphasized" numberOfLines={1} style={{ marginTop: 2 }}>
+          {d.name}
+        </Text>
+      </View>
+      <Ico name="chevronRight" size={22} color={colors.onSurfaceVariant} />
+    </TransformCard>
+  );
+}
+
+/** A folder as a grid tile (same size as ItemTile). */
+export function FolderTile({ d }: { d: DirNode }) {
+  const { colors, dark } = useAppTheme();
+  const tone = collectionTones(dirSeed(d), dark);
+  return (
+    <TransformCard
+      href={`/folder/${d.id}`}
+      color={colors.surfaceContainer}
+      corner={24}
+      accessibilityLabel={`Folder ${d.name}, ${dirSummary(d)}`}
+      style={{ flex: 1 }}
+    >
+      <View style={[styles.tileArt, { backgroundColor: tone.container }]}>
+        <Ico name={dirIcon(d)} size={40} color={tone.onContainer} />
+      </View>
+      <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 14 }}>
+        <Text variant="labelMedium" color="onSurfaceVariant" numberOfLines={1} style={{ fontSize: 11 }}>
+          {`Folder · ${dirSummary(d)}`}
+        </Text>
+        <Text variant="labelLarge" numberOfLines={2} style={{ fontWeight: '700', marginTop: 4, minHeight: 36 }}>
+          {d.name}
+        </Text>
+      </View>
+    </TransformCard>
   );
 }
 
@@ -126,16 +115,10 @@ const TAB_H = 10;
 
 const styles = StyleSheet.create({
   tab: { width: 56, height: TAB_H + 8, borderTopLeftRadius: 10, borderTopRightRadius: 10, marginBottom: -8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10 },
+  rowArt: { width: 56, height: 56, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  tileArt: { height: 96, alignItems: 'center', justifyContent: 'center' },
   card: { padding: 16, justifyContent: 'space-between', overflow: 'hidden' },
   covers: { position: 'absolute', right: 12, top: 12, width: 84, height: 52 },
   cover: { position: 'absolute', width: 44, height: 44, borderRadius: 12, borderWidth: 2 },
-  newTile: {
-    flex: 1,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: 'transparent',
-  },
 });

@@ -31,6 +31,8 @@ import { showSnackbar } from '@/ui/Snackbar';
 import { Text } from '@/ui/Text';
 import { TransformCard } from '@/ui/TransformCard';
 
+import { FolderCard } from '@/features/folders/FolderCards';
+
 import { copiedMessage, type CopyTargets, copyTargets } from './copy';
 
 const R = 28;
@@ -41,6 +43,7 @@ export const FeedCard = memo(function FeedCard({ f }: { f: FeedItem }) {
   const [menu, setMenu] = useState(false);
   const openMenu = useCallback(() => setMenu(true), []);
   const closeMenu = useCallback(() => setMenu(false), []);
+  if (f.kind === 'folder') return <FolderCard d={f.dir} />;
   return (
     <>
       <CardFor f={f} onLongPress={openMenu} />
@@ -52,7 +55,7 @@ export const FeedCard = memo(function FeedCard({ f }: { f: FeedItem }) {
 /** Props every card kind takes. */
 type CardProps = { onLongPress: () => void };
 
-function CardFor({ f, onLongPress }: { f: FeedItem } & CardProps) {
+function CardFor({ f, onLongPress }: { f: Exclude<FeedItem, { kind: 'folder' }> } & CardProps) {
   if (f.kind === 'highlight') return <QuoteCard h={f.highlight} copy={copyTargets(f)} onLongPress={onLongPress} />;
   const b = f.item;
   switch (cardKind(b)) {

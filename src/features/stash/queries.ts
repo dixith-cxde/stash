@@ -6,6 +6,9 @@ import { whereForFilter } from '@/db/filters';
 import { useDbQuery } from '@/db/hooks';
 import {
   countUnread,
+  type DirNode,
+  dirTree,
+  listDirs,
   folderTree,
   type FolderNode,
   highlightCounts,
@@ -73,14 +76,51 @@ export function useTotals() {
 }
 
 /**
- * Feed for a scope: bookmarks matching `filter` plus standalone highlights, newest first.
+ * Which folders a feed lists among its items. Items inside a listed folder (or one nested in
+ * it) show only inside that folder, not loose in the feed.
+ * - `home`: every top-level folder (so only items in no folder are loose).
+ * - `{ collectionId }`: that collection's top-level folders.
+ * - `{ parentId }`: the subfolders of one folder (the folder page).
  */
-export function useFeed(filter: SmartFilter, opts: { highlights?: 'all' | 'none'; limit?: number } = {}) {
-  const { highlights: hlMode = 'all', limit = 120 } = opts;
+export type FeedFolders = 'home' | { collectionId: string } | { parentId: string };
+
+/** Ids of the given folders and every folder nested in them. */
+async function subtreeIds(roots: DirNode[]): Promise<Set<string>> {
+  const ids = new Set(roots.map((d) => d.id));
+  if (!roots.length) return ids;
+  const tree = await dirTree();
+  // dirTree is depth-first, so a parent always comes before its children.
+  for (const d of tree) if (d.parentId && ids.has(d.parentId)) ids.add(d.id);
+  return ids;
+}
+
+/**
+ * Feed for a scope: the scope's folders first, then bookmarks matching `filter` plus
+ * standalone highlights, newest first.
+ */
+export function useFeed(
+  filter: SmartFilter,
+  opts: { highlights?: 'all' | 'none'; limit?: number; folders?: FeedFolders } = {},
+) {
+  const { highlights: hlMode = 'all', limit = 120, folders } = opts;
   const key = JSON.stringify(filter);
+  const foldersKey = JSON.stringify(folders ?? null);
   return useDbQuery(
     async (): Promise<FeedItem[]> => {
-      const items = await queryBookmarks(filter, limit);
+      const dirs = !folders
+        ? []
+        : folders === 'home'
+          ? await listDirs({ parentId: null })
+          : 'collectionId' in folders
+            ? await listDirs({ collectionId: folders.collectionId })
+            : await listDirs({ parentId: folders.parentId });
+      // Home hides every item that is in a folder; a collection hides those in its folders.
+      const scoped = folders === 'home' ? { ...filter, dirId: null } : filter;
+      let items = await queryBookmarks(scoped, limit);
+      if (folders && folders !== 'home' && 'collectionId' in folders && dirs.length) {
+        const hidden = await subtreeIds(dirs);
+        items = items.filter((b) => !b.dirId || !hidden.has(b.dirId));
+      }
       const ids = items.map((i) => i.id);
       const [counts, hls] = await Promise.all([
         highlightCounts(ids),
@@ -88,9 +128,9 @@ export function useFeed(filter: SmartFilter, opts: { highlights?: 'all' | 'none'
         // item live on that item's page (otherwise one article shows up several times).
         hlMode === 'none' ? Promise.resolve([]) : queryHighlights({ standalone: true }).then((all) => all.slice(0, 40)),
       ]);
-      return mergeFeed(items, hls, counts);
+      return mergeFeed(items, hls, counts, dirs);
     },
-    [key, hlMode, limit],
+    [key, hlMode, limit, foldersKey],
     [] as FeedItem[],
   );
 }

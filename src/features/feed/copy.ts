@@ -21,6 +21,7 @@ const nonEmpty = (s: string | null | undefined) => (s && s.trim() ? s : undefine
 
 /** What can be copied or shared from a feed card (card button and long-press sheet). */
 export function copyTargets(f: FeedItem): CopyTargets {
+  if (f.kind === 'folder') return { title: f.dir.name };
   if (f.kind === 'highlight') {
     const h = f.highlight;
     const text = nonEmpty(h.text);
