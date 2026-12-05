@@ -8,14 +8,26 @@ import { Text } from './Text';
 type Props = {
   label: string;
   onPress: () => void;
-  /** Over a colored hero: translucent dark pill with the hero's content color. */
+  /**
+   * Over a hero (image or tone artwork). Any value turns on the hero look: a near-opaque
+   * surface pill with a hairline outline and on-surface content, so it reads over any picture.
+   */
   onHero?: string;
 };
+
+/** Pill/button background and outline over a hero; legible on light and dark pictures. */
+function heroSurface(colors: ReturnType<typeof useColors>) {
+  return {
+    backgroundColor: withAlpha(colors.surfaceContainerHigh, 0.92),
+    borderWidth: 1,
+    borderColor: withAlpha(colors.outlineVariant, 0.6),
+  };
+}
 
 /** "← Library" back button (design: 48dp pill). */
 export function BackPill({ label, onPress, onHero }: Props) {
   const colors = useColors();
-  const fg = onHero ?? colors.onSurface;
+  const fg = colors.onSurface;
   return (
     <PressableSurface
       kind="button"
@@ -31,7 +43,7 @@ export function BackPill({ label, onPress, onHero }: Props) {
         paddingLeft: 12,
         paddingRight: 18,
         alignSelf: 'flex-start',
-        backgroundColor: onHero ? withAlpha(colors.surface, 0.5) : colors.surfaceContainerHigh,
+        ...(onHero ? heroSurface(colors) : { backgroundColor: colors.surfaceContainerHigh }),
       }}
     >
       <Ico name="arrowBack" size={24} color={fg} />
@@ -67,10 +79,10 @@ export function HeroIconButton({
         height: 48,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: onHero ? withAlpha(colors.surface, 0.5) : colors.surfaceContainerHigh,
+        ...(onHero ? heroSurface(colors) : { backgroundColor: colors.surfaceContainerHigh }),
       }}
     >
-      <Ico name={icon} size={24} color={onHero ?? colors.onSurface} />
+      <Ico name={icon} size={24} color={colors.onSurface} />
     </PressableSurface>
   );
 }

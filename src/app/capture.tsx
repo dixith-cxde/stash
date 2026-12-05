@@ -54,6 +54,7 @@ import { SplitButton } from "@/ui/SplitButton";
 import { Text } from "@/ui/Text";
 import { TextField } from "@/ui/TextField";
 import { keepUnlocked } from '@/features/lock/lock';
+import { Input } from "@/ui/Input";
 
 type Mode = "link" | "note" | "quote" | "file";
 const MODES: { key: Mode; label: string }[] = [
@@ -646,7 +647,7 @@ function LinkFields(p: FormProps) {
             <Text variant="labelMedium" color={focus === "url" ? "primary" : "onSurfaceVariant"} numberOfLines={1}>
               {host || "Link"}
             </Text>
-            <TextInput
+            <Input
               value={p.url}
               onChangeText={p.setUrl}
               onFocus={() => setFocus("url")}
@@ -677,7 +678,7 @@ function LinkFields(p: FormProps) {
         <View style={{ height: StyleSheet.hairlineWidth, marginLeft: 72, backgroundColor: colors.outlineVariant }} />
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, paddingLeft: 26, paddingRight: 16 }}>
           <Ico name="subdirectoryArrowRight" size={20} color={focus === "title" ? colors.primary : colors.onSurfaceVariant} />
-          <TextInput
+          <Input
             ref={titleRef}
             value={p.title}
             onChangeText={p.setTitle}
@@ -734,7 +735,7 @@ function QuoteFields(p: FormProps) {
         }}
       >
         <Ico name="formatQuote" size={24} color={colors.onTertiaryContainer} />
-        <TextInput
+        <Input
           value={p.quoteText}
           onChangeText={p.setQuoteText}
           multiline

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { type BookmarkWithTags, updateBookmark } from '@/db/repo';
 import { cardKind } from '@/features/stash/model';
@@ -10,6 +10,7 @@ import { Button } from '@/ui/Button';
 import { Sheet } from '@/ui/Sheet';
 import { showSnackbar } from '@/ui/Snackbar';
 import { Text } from '@/ui/Text';
+import { Input } from '@/ui/Input';
 
 /**
  * Edit an item's name (title, image or file name) and, for links, its address. Only Save,
@@ -47,13 +48,13 @@ export function EditItemSheet({ b, onDismiss }: { b: BookmarkWithTags; onDismiss
           <Text variant="labelLarge" color="primary" style={styles.label}>
             {nameLabel}
           </Text>
-          <TextInput value={title} onChangeText={setTitle} autoFocus selectTextOnFocus accessibilityLabel={nameLabel} style={field} />
+          <Input value={title} onChangeText={setTitle} autoFocus selectTextOnFocus accessibilityLabel={nameLabel} style={field} />
           {b.url ? (
             <>
               <Text variant="labelLarge" color="primary" style={styles.label}>
                 Link
               </Text>
-              <TextInput
+              <Input
                 value={url}
                 onChangeText={setUrl}
                 autoCapitalize="none"

@@ -18,6 +18,7 @@ import { IconButton } from '@/ui/IconButton';
 import { Portal } from '@/ui/Portal';
 import { PressableSurface } from '@/ui/PressableSurface';
 import { Text } from '@/ui/Text';
+import { Input } from '@/ui/Input';
 
 type Tool = { label: string; icon?: IconName; glyph?: string; format: MdFormat };
 
@@ -214,7 +215,7 @@ export function MarkdownWriter({ initial, onChange, backLabel, onBack, heading, 
           ) : (
             <Animated.View key="write" entering={enterFade} style={{ flex: 1 }}>
               {/* The field scrolls itself (no outer ScrollView): Android keeps the caret in view. */}
-              <TextInput
+              <Input
                 ref={input}
                 multiline
                 autoFocus

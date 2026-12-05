@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { findFeedByUrl } from '@/db/repo';
@@ -19,6 +19,7 @@ import { Text } from '@/ui/Text';
 
 import { sourceGlyph } from './ArticleCard';
 import { addFeed, deleteFeed, FeedError } from './sync';
+import { Input } from '@/ui/Input';
 
 /** Well-known feeds to start from (design: Feeds, empty state). */
 export const STARTER_FEEDS = [
@@ -132,7 +133,7 @@ function AddressForm({ onAdded }: { onAdded: () => void }) {
       <View style={styles.form}>
         <View style={[styles.field, { borderColor: colors.onPrimaryContainer }]}>
           <Ico name="link" size={20} color={colors.onPrimaryContainer} />
-          <TextInput
+          <Input
             value={url}
             onChangeText={(t) => {
               setUrl(t);

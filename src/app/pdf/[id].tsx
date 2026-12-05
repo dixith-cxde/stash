@@ -3,7 +3,7 @@ import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams } from 'expo-router';
 import { openFileExternally, shareFile } from '@/lib/nav';
 import { type ComponentType, type Ref, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Share, StyleSheet, TextInput, View } from 'react-native';
+import { Share, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent, type WebViewProps } from 'react-native-webview';
@@ -28,6 +28,7 @@ import { Sheet } from '@/ui/Sheet';
 import { showSnackbar } from '@/ui/Snackbar';
 import { Text } from '@/ui/Text';
 import { devWarn } from '@/lib/log';
+import { Input } from '@/ui/Input';
 
 /**
  * In-app PDF reader: pdf.js in a WebView (bundled, offline; assets/pdf/viewer.html built by
@@ -337,7 +338,7 @@ function GoToSheet({ pageCount, current, onGo, onDismiss }: { pageCount: number;
               Go to page
             </Text>
             <View style={[styles.field, { backgroundColor: colors.surfaceContainerHighest }]}>
-              <TextInput
+              <Input
                 value={value}
                 onChangeText={(t) => setValue(t.replace(/\D/g, ''))}
                 autoFocus

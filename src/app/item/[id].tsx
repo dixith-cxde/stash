@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Share, type StyleProp, StyleSheet, TextInput, View, type ViewStyle } from 'react-native';
+import { Share, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -31,6 +31,7 @@ import { IconButton } from '@/ui/IconButton';
 import { cornersStyle, LIST_GAP, listCorners } from '@/ui/List';
 import { showSnackbar } from '@/ui/Snackbar';
 import { Text } from '@/ui/Text';
+import { Input } from '@/ui/Input';
 
 export default function ItemScreen() {
   const { origin } = useLocalSearchParams<{ origin?: string }>();
@@ -88,7 +89,8 @@ function ItemBody() {
             ) : (
               <>
                 <Shape name="sunny" size={360} color={tone.accent} style={{ position: 'absolute', left: -90, top: -40 }} />
-                <Shape name="cookie9Sided" size={150} color={tone.onContainer} style={{ position: 'absolute', right: -20, bottom: -30 }} />
+                {/* A faint tint of the text color: long site names run over it and must stay readable. */}
+                <Shape name="cookie9Sided" size={150} color={withAlpha(tone.onContainer, 0.14)} style={{ position: 'absolute', right: -20, bottom: -30 }} />
                 <Text variant="editorialLarge" color={tone.onContainer} numberOfLines={2} style={styles.siteMark}>
                   {site.split(/\s+/).slice(0, 2).join('\n')}
                 </Text>
@@ -257,7 +259,7 @@ function NoteField({ id, initial, style }: { id: string; initial: string; style?
       <Text variant="titleSmallEmphasized" color="primary">
         Your note
       </Text>
-      <TextInput
+      <Input
         value={text}
         onChangeText={(t) => {
           setText(t);
