@@ -27,6 +27,8 @@ import {
   feedItems,
   feeds,
   bookmarkTags,
+  type Dir,
+  dirs,
   type Folder,
   folders,
   type Highlight,
@@ -418,6 +420,179 @@ export async function mergeFolders(targetId: string, sourceIds: string[]) {
   await db.delete(folders).where(inArray(folders.id, ids));
   await db.update(folders).set({ updatedAt: new Date() }).where(eq(folders.id, targetId));
   return n;
+}
+
+/* ----------------------------- Folders (dirs) ----------------------------- */
+// "Folders" in the UI. Collections are the `folders` table above (legacy name).
+
+export type DirNode = Dir & {
+  itemCount: number;
+  childCount: number;
+  /** Up to three item ids' cover images (thumb or preview), newest first. */
+  covers: string[];
+  collectionName: string | null;
+};
+
+async function withDirCounts(rows: Dir[]): Promise<DirNode[]> {
+  if (!rows.length) return [];
+  const ids = rows.map((r) => r.id);
+  const [items, kids, cols, covers] = await Promise.all([
+    db
+      .select({ dirId: bookmarks.dirId, n: count() })
+      .from(bookmarks)
+      .where(and(inArray(bookmarks.dirId, ids), eq(bookmarks.isArchived, false)))
+      .groupBy(bookmarks.dirId),
+    db.select({ parentId: dirs.parentId, n: count() }).from(dirs).where(inArray(dirs.parentId, ids)).groupBy(dirs.parentId),
+    db.select({ id: folders.id, name: folders.name }).from(folders),
+    db
+      .select({ dirId: bookmarks.dirId, thumb: bookmarks.thumbPath, image: bookmarks.imageUrl })
+      .from(bookmarks)
+      .where(
+        and(
+          inArray(bookmarks.dirId, ids),
+          eq(bookmarks.isArchived, false),
+          or(isNotNull(bookmarks.thumbPath), isNotNull(bookmarks.imageUrl)),
+        ),
+      )
+      .orderBy(desc(bookmarks.createdAt)),
+  ]);
+  const itemN = new Map(items.map((r) => [r.dirId!, r.n]));
+  const kidN = new Map(kids.map((r) => [r.parentId!, r.n]));
+  const colName = new Map(cols.map((c) => [c.id, c.name]));
+  const coverMap = new Map<string, string[]>();
+  for (const c of covers) {
+    const list = coverMap.get(c.dirId!) ?? [];
+    const uri = c.thumb ?? c.image;
+    if (uri && list.length < 3) coverMap.set(c.dirId!, [...list, uri]);
+  }
+  return rows.map((r) => ({
+    ...r,
+    itemCount: itemN.get(r.id) ?? 0,
+    childCount: kidN.get(r.id) ?? 0,
+    covers: coverMap.get(r.id) ?? [],
+    collectionName: r.collectionId ? (colName.get(r.collectionId) ?? null) : null,
+  }));
+}
+
+const dirOrder = [desc(dirs.pinned), asc(dirs.sort), asc(dirs.name)];
+
+/**
+ * Folders under one parent. `parentId: null` = top-level folders (Home), whatever their
+ * collection. `collectionId` = the folders of one collection that are not nested in another
+ * folder of it.
+ */
+export async function listDirs(opts: { parentId?: string | null; collectionId?: string } = {}): Promise<DirNode[]> {
+  const where =
+    opts.collectionId !== undefined
+      ? and(eq(dirs.collectionId, opts.collectionId), isNull(dirs.parentId))
+      : opts.parentId
+        ? eq(dirs.parentId, opts.parentId)
+        : opts.parentId === null
+          ? isNull(dirs.parentId)
+          : undefined;
+  const rows = await db.select().from(dirs).where(where).orderBy(...dirOrder);
+  return withDirCounts(rows);
+}
+
+export type DirOption = Dir & { depth: number; path: string };
+
+/** Every folder, depth-first, with its full path ("Trip / Tickets"), for pickers. */
+export async function dirTree(): Promise<DirOption[]> {
+  const rows = await db.select().from(dirs).orderBy(...dirOrder);
+  const children = new Map<string | null, Dir[]>();
+  for (const r of rows) {
+    // A parent that no longer exists counts as top level.
+    const key = r.parentId && rows.some((p) => p.id === r.parentId) ? r.parentId : null;
+    children.set(key, [...(children.get(key) ?? []), r]);
+  }
+  const out: DirOption[] = [];
+  const walk = (parent: string | null, depth: number, prefix: string) => {
+    for (const d of children.get(parent) ?? []) {
+      const path = prefix ? `${prefix} / ${d.name}` : d.name;
+      out.push({ ...d, depth, path });
+      walk(d.id, depth + 1, path);
+    }
+  };
+  walk(null, 0, '');
+  return out;
+}
+
+export async function getDir(id: string): Promise<Dir | undefined> {
+  return db.query.dirs.findFirst({ where: eq(dirs.id, id) });
+}
+
+/** The folder and its ancestors, outermost first (for breadcrumbs). */
+export async function dirPath(id: string): Promise<Dir[]> {
+  const out: Dir[] = [];
+  let cur = await getDir(id);
+  const seen = new Set<string>();
+  while (cur && !seen.has(cur.id)) {
+    seen.add(cur.id);
+    out.unshift(cur);
+    cur = cur.parentId ? await getDir(cur.parentId) : undefined;
+  }
+  return out;
+}
+
+export async function createDir(input: {
+  name: string;
+  parentId?: string | null;
+  collectionId?: string | null;
+  color?: string | null;
+  icon?: string | null;
+}): Promise<string> {
+  const id = newId();
+  const [{ m }] = await db.select({ m: max(dirs.sort) }).from(dirs);
+  // A subfolder joins its parent's collection unless told otherwise.
+  let collectionId = input.collectionId;
+  if (collectionId === undefined && input.parentId) collectionId = (await getDir(input.parentId))?.collectionId ?? null;
+  await db.insert(dirs).values({ id, ...input, collectionId: collectionId ?? null, sort: (m ?? 0) + 1 });
+  return id;
+}
+
+/** Ids of `id` and every folder nested in it. */
+async function dirAndDescendants(id: string): Promise<string[]> {
+  const rows = await db.all<{ id: string }>(sql`
+    with recursive sub(id) as (select ${id} union select d.id from dirs d join sub on d.parent_id = sub.id)
+    select id from sub
+  `);
+  return rows.map((r) => r.id);
+}
+
+export async function updateDir(
+  id: string,
+  patch: Partial<Pick<Dir, 'name' | 'parentId' | 'collectionId' | 'color' | 'icon' | 'pinned'>>,
+) {
+  // Never nest a folder inside itself or one of its own subfolders.
+  if (patch.parentId && (await dirAndDescendants(id)).includes(patch.parentId)) throw new Error('A folder can’t go inside itself');
+  await db.update(dirs).set({ ...patch, updatedAt: new Date() }).where(eq(dirs.id, id));
+}
+
+/** Folders a given folder may move into (not itself, not its own subfolders). */
+export async function dirMoveTargets(id: string): Promise<DirOption[]> {
+  const blocked = new Set(await dirAndDescendants(id));
+  return (await dirTree()).filter((d) => !blocked.has(d.id));
+}
+
+/**
+ * Deletes a folder. Its items stay in the stash (out of any folder) and its subfolders move
+ * up to its parent, so nothing inside is lost.
+ */
+export async function deleteDir(id: string) {
+  const dir = await getDir(id);
+  if (!dir) return;
+  await db.transaction(async (tx) => {
+    await tx.update(dirs).set({ parentId: dir.parentId, updatedAt: new Date() }).where(eq(dirs.parentId, id));
+    await tx.update(bookmarks).set({ dirId: null, updatedAt: new Date() }).where(eq(bookmarks.dirId, id));
+    await tx.delete(dirs).where(eq(dirs.id, id));
+  });
+}
+
+/** Puts items into a folder (or takes them out with null). Their collection is untouched. */
+export async function moveToDir(ids: string[], dirId: string | null) {
+  if (!ids.length) return;
+  await db.update(bookmarks).set({ dirId, updatedAt: new Date() }).where(inArray(bookmarks.id, ids));
+  if (dirId) await db.update(dirs).set({ updatedAt: new Date() }).where(eq(dirs.id, dirId));
 }
 
 /* --------------------------------- Lists ---------------------------------- */

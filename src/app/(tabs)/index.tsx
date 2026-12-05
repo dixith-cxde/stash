@@ -5,13 +5,14 @@ import { View } from 'react-native';
 import Animated, { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { CollectionCarousel } from '@/features/collections/CollectionCarousel';
+import { FolderGrid } from '@/features/folders/FolderCards';
+import { useDirs } from '@/features/folders/model';
 import { Masonry } from '@/features/feed/Masonry';
 import { ItemSelection } from '@/features/select/ItemSelection';
 import { SelectionScope, useSelectionMode, useSelectionStore } from '@/features/select/store';
 import { HomeTour } from '@/features/onboarding/HomeTour';
 import { type FeedFilter, matchesFilter } from '@/features/stash/model';
-import { useCollections, useFeed, useTotals } from '@/features/stash/queries';
+import { useFeed, useTotals } from '@/features/stash/queries';
 import { dailyUpdateCheck, installRelease } from '@/features/updates/updates';
 import { useChromeScroll } from '@/motion/ScrollChrome';
 import { useSettings } from '@/state/settings';
@@ -39,7 +40,8 @@ export default function Home() {
   const scrollY = useSharedValue(0);
   const onScroll = useChromeScroll(scrollY);
   const { data: totals } = useTotals();
-  const { data: collections } = useCollections();
+  // Home shows folders (top level); collections live in Library.
+  const { data: folders } = useDirs({ parentId: null });
   const { data: feed, loading } = useFeed({});
   const [filter, setFilter] = useState<FeedFilter>('all');
   const visible = feed.filter((f) => matchesFilter(f, filter));
@@ -87,7 +89,12 @@ export default function Home() {
           <TopRow leading={<Brand detail={`${totals.all} saved · ${totals.unread} to read`} />} trailing={<SettingsButton />} />
           <SearchPill href="/find" />
 
-          <CollectionCarousel collections={collections} />
+          <View style={{ paddingTop: 16 }}>
+            <Text variant="titleSmallEmphasized" color="primary" style={{ paddingHorizontal: Layout.gutter + 4, paddingBottom: 10 }}>
+              Folders
+            </Text>
+            <FolderGrid dirs={folders} />
+          </View>
 
           <View style={{ paddingHorizontal: Layout.gutter, paddingTop: 20, paddingBottom: 12 }}>
             <ButtonGroup items={FILTERS} value={filter} onChange={setFilter} accessibilityLabel="Filter by type" />

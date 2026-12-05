@@ -9,8 +9,11 @@ import { useDbQuery } from "@/db/hooks";
 import {
   createBookmark,
   createHighlight,
+  createDir,
   createFolder,
   deleteBookmarks,
+  deleteDir,
+  getDir,
   deleteHighlight,
   findDuplicate,
   listTags,
@@ -28,6 +31,8 @@ import { MarkdownWriter } from "@/features/notes/MarkdownWriter";
 import { CollectionPicker, TagPicker } from "@/features/detail/Pickers";
 import { folderSeed, glyphFor, hostSeed } from "@/features/stash/model";
 import { useCollections } from "@/features/stash/queries";
+import { batchFolderName } from "@/features/folders/model";
+import { Switch } from "@/ui/Switch";
 import { useSuggestions } from "@/features/suggest/useSuggestions";
 import { savedOn } from "@/lib/format";
 import { haptic } from "@/motion/haptics";
@@ -79,6 +84,8 @@ type Saved = {
   viewId?: string;
   /** The link was already in the stash, saved at this time. */
   alreadySavedAt?: Date;
+  /** Folder made for a batch of files ("Put them in a new folder"); Undo removes it too. */
+  createdDirId?: string;
 };
 
 /**
@@ -87,7 +94,7 @@ type Saved = {
  * picker and a split Save button; then a success state with Undo.
  */
 export default function CaptureScreen() {
-  const params = useLocalSearchParams<{ folderId?: string; mode?: Mode; paste?: string }>();
+  const params = useLocalSearchParams<{ folderId?: string; dirId?: string; mode?: Mode; paste?: string }>();
   const drafts = useCapture((s) => s.drafts);
   const clearDrafts = useCapture((s) => s.clear);
   const incoming = drafts[0];
@@ -143,6 +150,10 @@ export default function CaptureScreen() {
     }, 350);
     return () => clearTimeout(t);
   }, [pasteOnOpen]);
+  // Saving into a folder (Add on a folder page); several files can also get a new folder.
+  const dirId = params.dirId || null;
+  const [groupFiles, setGroupFiles] = useState(true);
+  const [groupName, setGroupName] = useState("");
   const [tagIds, setTagIds] = useState<string[]>([]);
   const [picker, setPicker] = useState<"tags" | "folder" | null>(null);
   const [saved, setSaved] = useState<Saved | null>(null);
@@ -175,10 +186,13 @@ export default function CaptureScreen() {
                 haptic.cancel();
                 await deleteBookmarks(saved.bookmarkIds);
                 for (const id of saved.highlightIds) await deleteHighlight(id);
+                if (saved.createdDirId) await deleteDir(saved.createdDirId);
                 setSaved(null);
               }}
               onView={() => {
-                if (saved.viewId)
+                if (saved.createdDirId)
+                  viewAfterClose.current = `/folder/${saved.createdDirId}`;
+                else if (saved.viewId)
                   viewAfterClose.current =
                     saved.mode === "note"
                       ? `/note/${saved.viewId}`
@@ -211,6 +225,11 @@ export default function CaptureScreen() {
                 setFiles,
                 folderId,
                 setFolderId,
+                dirId,
+                groupFiles,
+                setGroupFiles,
+                groupName,
+                setGroupName,
                 tagIds,
                 setTagIds,
                 highlightDraft,
@@ -234,6 +253,9 @@ export default function CaptureScreen() {
                     quoteSource,
                     files,
                     folderId,
+                    dirId,
+                    groupFiles,
+                    groupName,
                     tagIds,
                     highlightDraft,
                   });
@@ -276,12 +298,17 @@ type SaveInput = {
   quoteSource: string;
   files: CaptureDraft[];
   folderId: string | null;
+  /** Folder (dirs) to save into, from a folder page's Add. */
+  dirId: string | null;
+  /** Several files: put them in a new folder named `groupName` (or a name made from them). */
+  groupFiles: boolean;
+  groupName: string;
   tagIds: string[];
   highlightDraft: Extract<CaptureDraft, { kind: "highlight" }> | null;
 };
 
 async function save(i: SaveInput): Promise<Saved> {
-  const opts = { folderId: i.folderId, tagIds: i.tagIds };
+  const opts = { folderId: i.folderId, dirId: i.dirId, tagIds: i.tagIds };
   const out: Saved = {
     mode: i.mode,
     folderId: i.folderId,
@@ -325,14 +352,25 @@ async function save(i: SaveInput): Promise<Saved> {
       title: i.noteTitle.trim() || "Untitled note",
       content: i.noteBody,
       folderId: i.folderId,
+      dirId: i.dirId,
       fetchStatus: "done",
       tagIds: i.tagIds,
     });
     out.bookmarkIds.push(id);
     out.viewId = id;
   } else {
+    let fileOpts = opts;
+    if (i.files.length > 1 && i.groupFiles) {
+      // The new folder goes inside the folder being added to, in the chosen collection.
+      out.createdDirId = await createDir({
+        name: i.groupName.trim() || batchFolderName(fileNames(i.files)),
+        parentId: i.dirId,
+        collectionId: i.folderId,
+      });
+      fileOpts = { ...opts, dirId: out.createdDirId };
+    }
     for (const f of i.files) {
-      const r = await saveDraft(f, opts);
+      const r = await saveDraft(f, fileOpts);
       out.bookmarkIds.push(r.id);
       out.viewId = r.id;
     }
@@ -351,6 +389,8 @@ type FormProps = Omit<SaveInput, "mode"> & {
   setQuoteSource: (s: string) => void;
   setFiles: (f: CaptureDraft[]) => void;
   setFolderId: (id: string | null) => void;
+  setGroupFiles: (on: boolean) => void;
+  setGroupName: (s: string) => void;
   setTagIds: (ids: string[]) => void;
   busy: boolean;
   onPicker: (p: "tags" | "folder") => void;
@@ -873,6 +913,7 @@ function FileFields(p: FormProps) {
           Any type. PDFs, images and text open in Stash; the rest opens in the right app.
         </Text>
       </PressableSurface>
+      {p.files.length > 1 && <GroupToggle {...p} />}
       {p.files.map((f, i) =>
         f.kind === "bookmark" && f.file ? (
           <Animated.View
@@ -926,6 +967,74 @@ function FileFields(p: FormProps) {
         ) : null,
       )}
     </View>
+  );
+}
+
+const fileNames = (files: CaptureDraft[]) =>
+  files.flatMap((f) => (f.kind === "bookmark" && f.file ? [f.file.fileName || f.title] : []));
+
+/** Several files picked: a switch to put them all in one new folder, with its name. */
+function GroupToggle(p: FormProps) {
+  const { colors } = useAppTheme();
+  const { data: inside } = useDbQuery(
+    () => (p.dirId ? getDir(p.dirId) : Promise.resolve(undefined)),
+    [p.dirId],
+    undefined,
+  );
+  const suggested = batchFolderName(fileNames(p.files));
+  return (
+    <Animated.View
+      entering={enterRise}
+      layout={reflow}
+      style={{
+        borderRadius: 20,
+        paddingVertical: 10,
+        paddingHorizontal: 14,
+        gap: 10,
+        backgroundColor: colors.surfaceContainerHigh,
+      }}
+    >
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <Ico name="createNewFolder" size={22} color={colors.onSurfaceVariant} />
+        <View style={{ flex: 1 }}>
+          <Text variant="labelLargeEmphasized">{`Put all ${p.files.length} in a new folder`}</Text>
+          <Text variant="bodySmall" color="onSurfaceVariant" numberOfLines={1}>
+            {p.groupFiles
+              ? inside
+                ? `Inside ${inside.name}`
+                : "Shows up on Home"
+              : "Saved as separate items"}
+          </Text>
+        </View>
+        <Switch
+          value={p.groupFiles}
+          onValueChange={p.setGroupFiles}
+          accessibilityLabel="Put the files in a new folder"
+        />
+      </View>
+      {p.groupFiles && (
+        <Animated.View entering={enterFade} exiting={exitFade}>
+          <TextInput
+            value={p.groupName}
+            onChangeText={p.setGroupName}
+            placeholder={suggested}
+            placeholderTextColor={colors.onSurfaceVariant}
+            maxLength={60}
+            returnKeyType="done"
+            accessibilityLabel="New folder name"
+            style={{
+              height: 48,
+              borderRadius: 16,
+              paddingHorizontal: 14,
+              backgroundColor: colors.surfaceContainerHighest,
+              color: colors.onSurface,
+              fontFamily: FONT_FAMILY,
+              ...Type.bodyLarge,
+            }}
+          />
+        </Animated.View>
+      )}
+    </Animated.View>
   );
 }
 
@@ -1117,8 +1226,13 @@ function SavedView({
   }, []);
   const folder = collections.find((c) => c.id === saved.folderId) ?? null;
   const tone = folder ? collectionTones(folderSeed(folder), dark) : null;
+  const { data: dir } = useDbQuery(
+    () => (saved.createdDirId ? getDir(saved.createdDirId) : Promise.resolve(undefined)),
+    [saved.createdDirId],
+    undefined,
+  );
   const where =
-    folder?.name ?? (saved.mode === "quote" ? "Quotes" : saved.highlightIds.length ? "Highlights" : "Inbox");
+    dir ? `new folder ${dir.name}` : folder?.name ?? (saved.mode === "quote" ? "Quotes" : saved.highlightIds.length ? "Highlights" : "Inbox");
   return (
     <Animated.View
       entering={enterRise}
@@ -1165,7 +1279,7 @@ function SavedView({
       <View style={{ alignSelf: "stretch", gap: 4, marginTop: 18 }}>
         {saved.viewId && (
           <Button
-            label="View item"
+            label={saved.createdDirId ? "Open folder" : "View item"}
             icon="arrowForward"
             variant="filled"
             height={56}

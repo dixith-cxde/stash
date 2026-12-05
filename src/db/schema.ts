@@ -45,6 +45,29 @@ export const folders = sqliteTable(
   (t) => [index('folders_parent_idx').on(t.parentId)],
 );
 
+/**
+ * Folders (UI name "Folder"). Not collections: collections are the legacy `folders` table.
+ * An item sits in at most one folder (`bookmarks.dir_id`), whatever its collection, so a folder
+ * can gather items from several collections. A folder may belong to a collection and may nest
+ * inside another folder.
+ */
+export const dirs = sqliteTable(
+  'dirs',
+  {
+    id: text('id').primaryKey(),
+    parentId: text('parent_id').references((): AnySQLiteColumn => dirs.id, { onDelete: 'cascade' }),
+    collectionId: text('collection_id').references(() => folders.id, { onDelete: 'set null' }),
+    name: text('name').notNull(),
+    /** Seed color (#RRGGBB); null = follow the theme. */
+    color: text('color'),
+    icon: text('icon'),
+    sort: integer('sort').notNull().default(0),
+    pinned: integer('pinned', { mode: 'boolean' }).notNull().default(false),
+    ...timestamps,
+  },
+  (t) => [index('dirs_parent_idx').on(t.parentId), index('dirs_collection_idx').on(t.collectionId)],
+);
+
 export const bookmarks = sqliteTable(
   'bookmarks',
   {
@@ -66,6 +89,8 @@ export const bookmarks = sqliteTable(
     siteName: text('site_name'),
     sourceApp: text('source_app'),
     folderId: text('folder_id').references(() => folders.id, { onDelete: 'set null' }),
+    /** The folder (dirs) this item sits in, if any. */
+    dirId: text('dir_id').references((): AnySQLiteColumn => dirs.id, { onDelete: 'set null' }),
     isFavorite: integer('is_favorite', { mode: 'boolean' }).notNull().default(false),
     isArchived: integer('is_archived', { mode: 'boolean' }).notNull().default(false),
     readAt: integer('read_at', { mode: 'timestamp_ms' }),
@@ -81,6 +106,7 @@ export const bookmarks = sqliteTable(
   },
   (t) => [
     index('bookmarks_folder_idx').on(t.folderId),
+    index('bookmarks_dir_idx').on(t.dirId),
     index('bookmarks_type_idx').on(t.type),
     index('bookmarks_created_idx').on(t.createdAt),
   ],
@@ -179,6 +205,8 @@ export type SmartFilter = {
   types?: BookmarkType[];
   tagIds?: string[];
   folderId?: string | null;
+  /** Folder (dirs) id; null = items in no folder. */
+  dirId?: string | null;
   favorite?: boolean;
   unread?: boolean;
   archived?: boolean;
@@ -190,6 +218,7 @@ export type SmartFilter = {
 export type Bookmark = typeof bookmarks.$inferSelect;
 export type NewBookmark = typeof bookmarks.$inferInsert;
 export type Folder = typeof folders.$inferSelect;
+export type Dir = typeof dirs.$inferSelect;
 export type Tag = typeof tags.$inferSelect;
 export type List = typeof lists.$inferSelect;
 export type Highlight = typeof highlights.$inferSelect;

@@ -43,6 +43,7 @@ const ADD_ITEMS: FabMenuItem[] = [
         showSnackbar(n === 1 ? "Image saved" : `${n} images saved`);
       }),
   },
+  { label: "Folder", icon: "folder", onPress: () => router.push("/folder/new") },
   { label: "Collection", icon: "createNewFolder", onPress: () => router.push("/collection/new") },
 ];
 

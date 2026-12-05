@@ -10,6 +10,7 @@ import {
   deleteHighlights,
   type HighlightWithTags,
   moveBookmarks,
+  moveToDir,
   setArchived,
   setFavorite,
   setBookmarkTags,
@@ -18,6 +19,7 @@ import {
 import { itemHref } from '@/features/collections/ItemViews';
 import { EditItemSheet } from '@/features/detail/EditItemSheet';
 import { CollectionPicker, TagPicker } from '@/features/detail/Pickers';
+import { FolderPicker } from '@/features/folders/FolderPicker';
 import { useCollections } from '@/features/stash/queries';
 import { plural } from '@/lib/format';
 import { shareFile } from '@/lib/nav';
@@ -33,25 +35,28 @@ export const bookmarkKey = (id: string) => `b:${id}`;
 export const highlightKey = (id: string) => `h:${id}`;
 
 type Target = { bs: BookmarkWithTags[]; hs: HighlightWithTags[] };
-type SheetKind = 'move' | 'tags' | 'edit' | 'delete';
+type SheetKind = 'move' | 'folder' | 'tags' | 'edit' | 'delete';
 
 /**
  * The selection bar for saved items and highlights, with every bulk action and the sheets
  * they open. One item: edit, open, copy, favorite, read state, tags, archive, move, delete.
  * Several: share, move, tag, read state, favorite, archive, delete all. Inside a collection
- * (`folderId`) it can also take items out of it.
+ * (`folderId`) it can also take items out of it; inside a folder (`dirId`), out of that.
  */
 export function ItemSelection({
   store,
   bookmarks,
   highlights = [],
   folderId,
+  dirId,
 }: {
   store: SelectionStore;
   /** Bookmarks shown on screen (selection and Select all only cover these). */
   bookmarks: BookmarkWithTags[];
   highlights?: HighlightWithTags[];
   folderId?: string;
+  /** The folder (dirs) this screen shows, if any. */
+  dirId?: string;
 }) {
   const keys = useSelectedKeys(store);
   const { data: collections } = useCollections();
@@ -107,6 +112,14 @@ export function ItemSelection({
     });
   };
 
+  const removeFromFolder = () => {
+    if (!dirId) return;
+    void moveToDir(ids, null).then(() => {
+      showSnackbar(`Took ${what(ids.length)} out of this folder`, { label: 'Undo', onPress: () => void moveToDir(ids, dirId) });
+      done();
+    });
+  };
+
   const allRead = bs.every((b) => b.readAt);
   const allFavorite = bs.every((b) => b.isFavorite);
   const hasLinks = bs.some((b) => b.url);
@@ -115,7 +128,8 @@ export function ItemSelection({
   const actions: SelectionAction[] = [];
   if (one) actions.push({ label: 'Edit', icon: 'edit', quick: true, onPress: () => open('edit') });
   actions.push({ label: 'Share', icon: 'share', quick: true, onPress: share });
-  if (bs.length) actions.push({ label: 'Move', icon: 'driveFileMove', quick: true, onPress: () => open('move') });
+  if (bs.length) actions.push({ label: 'Move to folder', icon: 'folder', quick: true, onPress: () => open('folder') });
+  if (bs.length) actions.push({ label: 'Move to collection', icon: 'driveFileMove', onPress: () => open('move') });
   if (bs.length && !one) actions.push({ label: 'Tag', icon: 'newLabel', quick: true, onPress: () => open('tags') });
   actions.push({ label: count > 1 ? 'Delete all' : 'Delete', icon: 'delete', quick: true, destructive: true, onPress: () => open('delete') });
 
@@ -142,6 +156,9 @@ export function ItemSelection({
     actions.push({ label: 'Archive', icon: 'archive', onPress: archive });
     if (folderId && bs.some((b) => b.folderId === folderId)) {
       actions.push({ label: 'Remove from collection', icon: 'folderOpen', onPress: removeFromCollection });
+    }
+    if (dirId && bs.some((b) => b.dirId === dirId)) {
+      actions.push({ label: 'Remove from folder', icon: 'folderOpen', onPress: removeFromFolder });
     }
   }
 
@@ -183,6 +200,27 @@ export function ItemSelection({
                   const groups = new Map<string | null, string[]>();
                   before.forEach(([id, f]) => groups.set(f, [...(groups.get(f) ?? []), id]));
                   groups.forEach((gIds, f) => void moveBookmarks(gIds, f));
+                },
+              });
+              done();
+            });
+          }}
+          onDismiss={() => setSheet(null)}
+        />
+      )}
+
+      {sheet?.kind === 'folder' && target && (
+        <FolderPicker
+          current={target.bs.length === 1 ? target.bs[0].dirId : null}
+          onPick={(to, name) => {
+            const before = target.bs.map((b) => [b.id, b.dirId] as const);
+            void moveToDir(tIds, to).then(() => {
+              showSnackbar(name ? `Moved ${plural(tIds.length, 'item')} to ${name}` : `Took ${plural(tIds.length, 'item')} out of their folder`, {
+                label: 'Undo',
+                onPress: () => {
+                  const groups = new Map<string | null, string[]>();
+                  before.forEach(([id, d]) => groups.set(d, [...(groups.get(d) ?? []), id]));
+                  groups.forEach((gIds, d) => void moveToDir(gIds, d));
                 },
               });
               done();

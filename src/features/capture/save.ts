@@ -10,7 +10,7 @@ import { processPreviewQueue } from '@/features/preview/fetchPreview';
 
 import { type CaptureDraft, textKindForFile } from './normalize';
 
-export type SaveOptions = { folderId?: string | null; tagIds?: string[]; note?: string };
+export type SaveOptions = { folderId?: string | null; dirId?: string | null; tagIds?: string[]; note?: string };
 /** `duplicate`: the link was already saved (`savedAt`); that item was reused, nothing new was created. */
 export type SaveResult = { kind: 'bookmark' | 'highlight'; id: string; duplicate?: boolean; savedAt?: Date };
 
@@ -33,6 +33,7 @@ export async function saveDraft(draft: CaptureDraft, opts: SaveOptions = {}): Pr
       await updateBookmark(existing.id, {
         isArchived: false,
         ...(opts.folderId !== undefined ? { folderId: opts.folderId } : {}),
+        ...(opts.dirId ? { dirId: opts.dirId } : {}),
       });
       return { kind: 'bookmark', id: existing.id, duplicate: true, savedAt: existing.createdAt };
     }
@@ -73,6 +74,7 @@ export async function saveDraft(draft: CaptureDraft, opts: SaveOptions = {}): Pr
     mimeType: draft.file?.mimeType ?? undefined,
     sourceApp: draft.sourceApp,
     folderId: opts.folderId ?? null,
+    dirId: opts.dirId ?? null,
     fetchStatus: draft.type === 'link' ? 'pending' : 'done',
     tagIds: opts.tagIds,
     idOverride: id,

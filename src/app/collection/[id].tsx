@@ -8,6 +8,8 @@ import { useDbQuery } from '@/db/hooks';
 import { deleteFolder, getFolder, listTags, queryHighlights } from '@/db/repo';
 import type { Bookmark, Folder, SmartFilter } from '@/db/schema';
 import { HighlightCard, ItemRow, ItemTile } from '@/features/collections/ItemViews';
+import { FolderRail } from '@/features/folders/FolderCards';
+import { useDirs } from '@/features/folders/model';
 import { bookmarkKey, highlightKey, ItemSelection } from '@/features/select/ItemSelection';
 import { SelectionScope, useSelectionMode, useSelectionStore } from '@/features/select/store';
 import { type FeedFilter, folderIcon, folderSeed, matchesFilter, seedFor, TYPE_COUNT_LABEL } from '@/features/stash/model';
@@ -123,6 +125,8 @@ function CollectionBody() {
   const [grid, setGrid] = useState(false);
   const [menu, setMenu] = useState(false);
   const [sort, setSort] = useState<ItemSort>('recent');
+  // This collection's folders (their items may come from other collections too).
+  const { data: dirs } = useDirs({ collectionId: scope?.folder?.id ?? '__none__' });
 
   const items = feed.flatMap((f) => (f.kind === 'bookmark' && matchesFilter(f, filter) ? [f.item] : [])).sort(ITEM_SORTS[sort].by);
   const all = feed.flatMap((f) => (f.kind === 'bookmark' ? [f.item] : []));
@@ -194,6 +198,15 @@ function CollectionBody() {
               />
               <IconButton icon="share" accessibilityLabel="Share collection" variant="tonal" size={52} corners={[10, 26, 26, 10]} onPress={share} />
             </View>
+
+            {scope?.folder && (
+              <View style={{ paddingTop: 20 }}>
+                <Text variant="titleSmallEmphasized" color="primary" style={{ paddingHorizontal: Layout.gutter + 4, paddingBottom: 10 }}>
+                  Folders
+                </Text>
+                <FolderRail dirs={dirs} newParams={{ collectionId: scope.folder.id }} />
+              </View>
+            )}
 
             <View style={styles.filterRow}>
               <View style={{ flex: 1 }}>

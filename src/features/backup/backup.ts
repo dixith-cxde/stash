@@ -14,6 +14,7 @@ import {
 } from '@/db/repo';
 import {
   bookmarks,
+  dirs,
   bookmarkTags,
   feeds,
   folders,
@@ -47,6 +48,7 @@ export async function dumpTables() {
     version: BACKUP_VERSION,
     exportedAt: new Date().toISOString(),
     folders: await db.select().from(folders),
+    dirs: await db.select().from(dirs),
     bookmarks: await db.select().from(bookmarks),
     tags: await db.select().from(tags),
     bookmarkTags: await db.select().from(bookmarkTags),
@@ -134,6 +136,18 @@ export async function importData(data: Record<string, unknown[] | unknown> & { a
     // Parents before children so foreign keys resolve.
     const sortedFolders = [...(rows('folders') ?? [])].sort((a, b) => (a.parentId ? 1 : 0) - (b.parentId ? 1 : 0));
     await insert(folders, sortedFolders);
+    // Folders (dirs): parents first, so nested ones find theirs.
+    const dirRows = rows('dirs') ?? [];
+    const placed = new Set<unknown>();
+    const ordered: Record<string, unknown>[] = [];
+    for (let pass = 0; pass < 32 && ordered.length < dirRows.length; pass++) {
+      for (const d of dirRows) {
+        if (placed.has(d.id) || (d.parentId && !placed.has(d.parentId) && dirRows.some((p) => p.id === d.parentId))) continue;
+        placed.add(d.id);
+        ordered.push(d);
+      }
+    }
+    await insert(dirs, ordered);
     await insert(tags, rows('tags'));
     await insert(lists, rows('lists'));
     await insert(bookmarks, rows('bookmarks')?.map(sanitizeBookmark));

@@ -22,6 +22,10 @@ export function whereForFilter(filter: SmartFilter, now = Date.now()): SQL | und
     parts.push(filter.folderId === null ? isNull(bookmarks.folderId) : eq(bookmarks.folderId, filter.folderId));
   }
 
+  if (filter.dirId !== undefined) {
+    parts.push(filter.dirId === null ? isNull(bookmarks.dirId) : eq(bookmarks.dirId, filter.dirId));
+  }
+
   if (filter.withinDays) {
     parts.push(gte(bookmarks.createdAt, new Date(now - filter.withinDays * DAY_MS)));
   }
