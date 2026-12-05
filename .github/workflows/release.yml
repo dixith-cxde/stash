@@ -42,7 +42,8 @@ env:
 jobs:
   release:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    # A cold build (no Gradle/CMake cache yet) of two ABIs on a 4-core runner takes a long time.
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
         with:
@@ -103,7 +104,11 @@ jobs:
           ORG_GRADLE_PROJECT_STASH_UPLOAD_STORE_PASSWORD: ${{ secrets.STASH_UPLOAD_STORE_PASSWORD }}
           ORG_GRADLE_PROJECT_STASH_UPLOAD_KEY_ALIAS: ${{ secrets.STASH_UPLOAD_KEY_ALIAS }}
           ORG_GRADLE_PROJECT_STASH_UPLOAD_KEY_PASSWORD: ${{ secrets.STASH_UPLOAD_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon
+        # The runner has 16 GB: give Gradle more than the project's 2 GB (R8 + Kotlin + CMake).
+        run: >-
+          ./gradlew assembleRelease --no-daemon --build-cache
+          -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+          "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError"
 
       - name: Check APK (version, signature, secrets)
         if: steps.version.outputs.skip != 'true'
