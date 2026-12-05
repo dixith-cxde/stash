@@ -166,7 +166,7 @@ export function matchesFilter(f: FeedItem, filter: FeedFilter): boolean {
 
 /** Rough rendered height of a feed card, used to balance the two masonry columns. */
 export function estimateHeight(f: FeedItem): number {
-  if (f.kind === 'folder') return 142;
+  if (f.kind === 'folder') return 136 + (f.dir.covers.length ? 66 : 0) + (f.dir.name.length > 18 ? 22 : 0);
   if (f.kind === 'highlight') return 110 + Math.min(4, Math.ceil(f.highlight.text.length / 32)) * 24;
   switch (cardKind(f.item)) {
     case 'pdf':

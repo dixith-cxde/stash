@@ -18,6 +18,7 @@ import { plural } from '@/lib/format';
 import { haptic } from '@/motion/haptics';
 import { enterRiseAt, exitShrink, reflow } from '@/motion/layout';
 import { TransitionScreen, useTransitionClose } from '@/motion/transition/TransitionScreen';
+import { Shape } from '@/shapes/Shape';
 import { useAppTheme } from '@/theme/AppTheme';
 import { collectionTones } from '@/theme/palette';
 import { Layout } from '@/theme/tokens';
@@ -92,7 +93,7 @@ function FolderBody() {
 
   const scrollY = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler((e) => scrollY.set(e.contentOffset.y));
-  const decor = useAnimatedStyle(() => ({ transform: [{ translateY: scrollY.get() * 0.5 }] }));
+  const decor = useAnimatedStyle(() => ({ transform: [{ translateY: scrollY.get() * 0.5 }, { rotate: `${scrollY.get() * 0.08}deg` }] }));
 
   if (!dir) {
     return loading ? null : (
@@ -119,7 +120,7 @@ function FolderBody() {
       >
         <View style={[styles.hero, { backgroundColor: tone.container, paddingTop: insets.top }]}>
           <Animated.View style={[styles.decor, decor]} pointerEvents="none">
-            <Ico name="folder" size={260} color={tone.accent} />
+            <Shape name="cookie9Sided" size={300} color={tone.accent} />
           </Animated.View>
           <View style={styles.heroBar}>
             <BackPill label="Back" onPress={close} onHero={tone.onContainer} />
@@ -311,7 +312,7 @@ function pairs<T>(xs: T[]): T[][] {
 
 const styles = StyleSheet.create({
   hero: { minHeight: 268, borderBottomLeftRadius: 40, borderBottomRightRadius: 40, overflow: 'hidden' },
-  decor: { position: 'absolute', right: -60, top: -40, opacity: 0.9 },
+  decor: { position: 'absolute', right: -90, top: -60 },
   heroBar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 12, paddingTop: 12 },
   heroText: { paddingHorizontal: 24, paddingTop: 20, paddingBottom: 24 },
   heroIcon: { width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
