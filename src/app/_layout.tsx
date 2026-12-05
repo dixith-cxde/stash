@@ -69,7 +69,8 @@ function ThemedStack() {
         <Stack.Screen name="note/[id]/edit" options={TRANSITION_SCREEN} />
         <Stack.Screen name="collection/[id]" options={TRANSITION_SCREEN} />
         <Stack.Screen name="collection/new" options={TRANSITION_SCREEN} />
-        <Stack.Screen name="settings" options={TRANSITION_SCREEN} />
+        <Stack.Screen name="settings/index" options={TRANSITION_SCREEN} />
+        <Stack.Screen name="settings/[section]" options={TRANSITION_SCREEN} />
         <Stack.Screen name="dev/detail" options={TRANSITION_SCREEN} />
         <Stack.Screen name="dev/axis" options={TRANSITION_SCREEN} />
       </Stack>
