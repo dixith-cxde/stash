@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { View } from 'react-native';
 
 import { useDbQuery } from '@/db/hooks';
 import { listFeeds } from '@/db/repo';
@@ -15,6 +15,7 @@ import { Text } from '@/ui/Text';
 
 import { PopularRow, STARTER_FEEDS, useFollow } from './FirstRun';
 import { addFeed, FeedError } from './sync';
+import { Input } from '@/ui/Input';
 
 /** Subscribe by site or feed address (the feed is discovered from a site's page). */
 export function AddFeedSheet({ onDismiss, onAdded }: { onDismiss: () => void; onAdded?: (id: string) => void }) {
@@ -51,7 +52,7 @@ export function AddFeedSheet({ onDismiss, onAdded }: { onDismiss: () => void; on
           </Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, height: 56, borderRadius: 28, paddingHorizontal: 20, backgroundColor: colors.surfaceContainerHighest }}>
             <Ico name="rssFeed" size={22} color={colors.onSurfaceVariant} />
-            <TextInput
+            <Input
               value={url}
               onChangeText={(t) => {
                 setUrl(t);

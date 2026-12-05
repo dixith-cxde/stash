@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Keyboard, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Keyboard, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { interpolateColor, useAnimatedStyle } from 'react-native-reanimated';
 
 import { useDbQuery } from '@/db/hooks';
@@ -19,6 +19,7 @@ import { PressableSurface } from '@/ui/PressableSurface';
 import { Sheet, SheetScrollView } from '@/ui/Sheet';
 import { showSnackbar } from '@/ui/Snackbar';
 import { Text } from '@/ui/Text';
+import { Input } from '@/ui/Input';
 
 /**
  * New collection (or edit one, with `?id=`): a live preview card in the chosen tone, then
@@ -82,7 +83,7 @@ function Editor({ folder }: { folder: { id: string; name: string; color: string 
           </Text>
 
           <View style={[styles.field, { backgroundColor: colors.surfaceContainerHighest }]}>
-            <TextInput
+            <Input
               value={name}
               onChangeText={setName}
               autoFocus={!editing}

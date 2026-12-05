@@ -21,6 +21,7 @@ import { IconButton } from '@/ui/IconButton';
 import { LIST_GAP, ListGroup, ListItem, type ListPosition, listCorners, listPosition } from '@/ui/List';
 import { StatusScrim } from '@/ui/ScreenHeader';
 import { Text } from '@/ui/Text';
+import { Input } from '@/ui/Input';
 
 /** Typing pauses this long (ms) before the query runs. */
 const DEBOUNCE = 150;
@@ -95,7 +96,7 @@ export default function SearchScreen() {
     <>
       <View style={[styles.field, { backgroundColor: colors.surfaceContainerHigh }]}>
         <Ico name="search" size={24} color={colors.onSurfaceVariant} />
-        <TextInput
+        <Input
           ref={input}
           value={text}
           onChangeText={setText}

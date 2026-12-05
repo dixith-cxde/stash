@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -21,6 +21,7 @@ import { Button } from '@/ui/Button';
 import { Ico } from '@/ui/Ico';
 import { PressableSurface } from '@/ui/PressableSurface';
 import { Text } from '@/ui/Text';
+import { Input } from '@/ui/Input';
 
 export default function EditNote() {
   return (
@@ -129,7 +130,7 @@ function Editor() {
       </View>
 
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 16, paddingBottom: insets.bottom + 40 }}>
-        <TextInput
+        <Input
           value={title}
           onChangeText={(t) => {
             setTitle(t);

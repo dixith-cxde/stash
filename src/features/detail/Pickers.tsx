@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { View } from 'react-native';
 
 import { useDbQuery } from '@/db/hooks';
 import { ensureTag, listTags, normalizeTagName } from '@/db/repo';
@@ -14,6 +14,7 @@ import { Ico } from '@/ui/Ico';
 import { PressableSurface } from '@/ui/PressableSurface';
 import { Sheet, SheetScrollView } from '@/ui/Sheet';
 import { Text } from '@/ui/Text';
+import { Input } from '@/ui/Input';
 
 /** Pick (or clear) the collection an item belongs to. */
 export function CollectionPicker({
@@ -130,7 +131,7 @@ export function TagPicker({
             <Text variant="bodyLarge" color="onSurfaceVariant">
               #
             </Text>
-            <TextInput
+            <Input
               value={draft}
               onChangeText={setDraft}
               placeholder="New tag"

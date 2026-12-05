@@ -5,6 +5,7 @@ import type { IconName } from '@/theme/icons';
 import { FONT_FAMILY, Type } from '@/theme/type';
 
 import { Ico } from './Ico';
+import { Input } from './Input';
 
 type Props = Omit<TextInputProps, 'style'> & {
   /** Leading icon inside the field. */
@@ -52,7 +53,7 @@ export const TextField = forwardRef<ComponentRef<typeof TextInput>, Props>(funct
           <Ico name={icon} size={22} color={focused ? colors.primary : colors.onSurfaceVariant} />
         </View>
       )}
-      <TextInput
+      <Input
         ref={ref}
         multiline={multiline}
         placeholderTextColor={colors.onSurfaceVariant}

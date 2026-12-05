@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useDbQuery } from '@/db/hooks';
@@ -13,6 +13,7 @@ import { FONT_FAMILY, Type } from '@/theme/type';
 import { EmptyState } from '@/ui/EmptyState';
 import { IconButton } from '@/ui/IconButton';
 import { Text } from '@/ui/Text';
+import { Input } from '@/ui/Input';
 
 /** Typing pauses this long (ms) before the query runs, so each keystroke doesn't hit SQLite. */
 const DEBOUNCE = 120;
@@ -50,7 +51,7 @@ function FindBody() {
     <View style={{ flex: 1, backgroundColor: colors.surface, paddingTop: insets.top + 8 }}>
       <View style={[styles.field, { backgroundColor: colors.surfaceContainerHigh }]}>
         <IconButton icon="arrowBack" accessibilityLabel="Back" onPress={close} size={48} />
-        <TextInput
+        <Input
           value={text}
           onChangeText={setText}
           autoFocus
