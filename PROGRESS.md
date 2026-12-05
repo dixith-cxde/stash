@@ -223,7 +223,22 @@ new-post notifications.
   existing rows kept. An empty stash never overwrites a backup that has items. Existing users
   get a one-time "Set up" snackbar. Feeds come back without articles (they refetch).
 
+## Done 2026-12-05: folders (not on device yet; migration 0006)
+- Folders (`dirs` table, `bookmarks.dir_id`; UI "Folder") are separate from collections: an item
+  sits in one folder whatever its collection; folders nest and may belong to a collection.
+  Listed among the items like a file manager (folders first) on Home's feed, in a collection's
+  item list and on the folder page (`/folder/[id]`); items inside a folder show only in it.
+  Move to folder in multi-select; capture can save into a folder and offers "Put all N in a new
+  folder" for several files. Contract: `docs/contracts/folders.md`.
+
 ## Next
+**Next in line (user, 2026-12-05):**
+1. **Google Drive integration:** save Drive files into Stash (pick a file from Drive and store it
+   as an item, like any other file).
+2. **Sync with Google Drive:** back up / sync the stash's content to the user's Google Drive.
+   Opt-in only: the app is otherwise local-only (no cloud). Build on the "Keep after uninstall"
+   backup (`src/features/vault/`).
+
 Roadmap (in order, tracked at https://claude.ai/artifact/AimQzdGP6PGHB7FMd3RHHo): read-later queue
 on Home · highlights per item (jump to page, export) · search inside PDFs · duplicate warning +
 dead-link cleanup · home-screen widget · OCR for scanned PDFs.
