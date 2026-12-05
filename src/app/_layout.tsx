@@ -11,6 +11,7 @@ import { useDbMigrations } from '@/db/migrate';
 import { repairFileSizes } from '@/db/repo';
 import { CaptureListener } from '@/features/capture/CaptureListener';
 import { NotificationTaps } from '@/features/feeds/NotificationTaps';
+import { VaultStarter } from '@/features/vault/VaultStarter';
 import { syncFeedTask } from '@/features/feeds/notify';
 import { LockScreen } from '@/features/lock/LockScreen';
 import { processPreviewQueue } from '@/features/preview/fetchPreview';
@@ -50,6 +51,7 @@ function ThemedStack() {
       <StatusBar style={dark ? 'light' : 'dark'} />
       <CaptureListener />
       <NotificationTaps />
+      <VaultStarter />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.surface }, animation: 'none' }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="capture" options={TRANSITION_SCREEN} />

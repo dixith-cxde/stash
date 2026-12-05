@@ -15,6 +15,7 @@ import {
 import {
   bookmarks,
   bookmarkTags,
+  feeds,
   folders,
   highlights,
   highlightTags,
@@ -39,9 +40,9 @@ async function shareTextFile(name: string, mimeType: string, contents: string) {
 
 const stamp = () => new Date().toISOString().slice(0, 10);
 
-/** Full JSON backup of every table (files themselves are not included). */
-export async function exportJson() {
-  const data = {
+/** Every user table as plain rows (feed articles are left out: they come back on refresh). */
+export async function dumpTables() {
+  return {
     app: 'stash',
     version: BACKUP_VERSION,
     exportedAt: new Date().toISOString(),
@@ -53,8 +54,13 @@ export async function exportJson() {
     listItems: await db.select().from(listItems),
     highlights: await db.select().from(highlights),
     highlightTags: await db.select().from(highlightTags),
+    feeds: await db.select().from(feeds),
   };
-  await shareTextFile(`stash-backup-${stamp()}.json`, 'application/json', JSON.stringify(data));
+}
+
+/** Full JSON backup of every table (files themselves are not included). */
+export async function exportJson() {
+  await shareTextFile(`stash-backup-${stamp()}.json`, 'application/json', JSON.stringify(await dumpTables()));
 }
 
 export async function exportHtml() {
@@ -104,8 +110,16 @@ function sanitizeHighlight(row: Record<string, unknown>): Record<string, unknown
 }
 
 async function importJson(text: string) {
-  const data = JSON.parse(text);
+  return importData(JSON.parse(text));
+}
+
+/**
+ * Adds a Stash backup's rows (from `dumpTables` or an exported JSON file). Rows already here
+ * are kept as they are. Returns the number of items in the backup.
+ */
+export async function importData(data: Record<string, unknown[] | unknown> & { app?: unknown }): Promise<number> {
   if (data?.app !== 'stash') throw new Error('Not a Stash backup');
+  const rows = (k: string) => (Array.isArray(data[k]) ? (data[k] as Record<string, unknown>[]) : undefined);
   let added = 0;
   await db.transaction(async (tx) => {
     const insert = async (table: Parameters<typeof tx.insert>[0], rows: Record<string, unknown>[] | undefined) => {
@@ -118,16 +132,23 @@ async function importJson(text: string) {
       }
     };
     // Parents before children so foreign keys resolve.
-    const sortedFolders = [...(data.folders ?? [])].sort((a, b) => (a.parentId ? 1 : 0) - (b.parentId ? 1 : 0));
+    const sortedFolders = [...(rows('folders') ?? [])].sort((a, b) => (a.parentId ? 1 : 0) - (b.parentId ? 1 : 0));
     await insert(folders, sortedFolders);
-    await insert(tags, data.tags);
-    await insert(lists, data.lists);
-    await insert(bookmarks, (data.bookmarks as Record<string, unknown>[] | undefined)?.map(sanitizeBookmark));
-    await insert(bookmarkTags, data.bookmarkTags);
-    await insert(listItems, data.listItems);
-    await insert(highlights, (data.highlights as Record<string, unknown>[] | undefined)?.map(sanitizeHighlight));
-    await insert(highlightTags, data.highlightTags);
-    added = data.bookmarks?.length ?? 0;
+    await insert(tags, rows('tags'));
+    await insert(lists, rows('lists'));
+    await insert(bookmarks, rows('bookmarks')?.map(sanitizeBookmark));
+    await insert(bookmarkTags, rows('bookmarkTags'));
+    await insert(listItems, rows('listItems'));
+    await insert(highlights, rows('highlights')?.map(sanitizeHighlight));
+    await insert(highlightTags, rows('highlightTags'));
+    // Feeds come back without their fetch state, so the next refresh loads their articles.
+    await insert(
+      feeds,
+      rows('feeds')
+        ?.filter((f) => isWebUrl(f.url))
+        .map((f) => ({ ...f, etag: null, lastModified: null, lastFetchedAt: null, lastError: null })),
+    );
+    added = rows('bookmarks')?.length ?? 0;
   });
   return added;
 }

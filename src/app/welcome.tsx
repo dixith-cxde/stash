@@ -1,5 +1,5 @@
 import { type ComponentRef, useRef, useState } from 'react';
-import { type NativeScrollEvent, type NativeSyntheticEvent, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { type NativeScrollEvent, type NativeSyntheticEvent, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TransitionScreen, useTransitionClose } from '@/motion/transition/TransitionScreen';
@@ -8,8 +8,10 @@ import { Shape } from '@/shapes/Shape';
 import { useAppTheme } from '@/theme/AppTheme';
 import type { IconName } from '@/theme/icons';
 import { useSettings } from '@/state/settings';
+import { chooseFolder, restoreFrom, setBackupFolder } from '@/features/vault/vault';
 import { Button } from '@/ui/Button';
 import { Ico } from '@/ui/Ico';
+import { showSnackbar } from '@/ui/Snackbar';
 import { Text } from '@/ui/Text';
 
 /** First launch: two short pages on what Stash is, then the Home tour. */
@@ -62,6 +64,28 @@ function Welcome() {
     setOnboarded(true);
     close();
   };
+  const [restoring, setRestoring] = useState(false);
+  // Reinstalled: bring the stash back from the backup folder kept outside the app.
+  const restore = async () => {
+    if (restoring) return;
+    const picked = await chooseFolder();
+    if (!picked) return;
+    if (!picked.backup) {
+      showSnackbar("There's no Stash backup in that folder. Pick the folder you backed up to.");
+      return;
+    }
+    setRestoring(true);
+    try {
+      const n = await restoreFrom(picked.uri);
+      setBackupFolder(picked.uri);
+      showSnackbar(`Welcome back: restored ${n.toLocaleString()} item${n === 1 ? '' : 's'}`);
+      done();
+    } catch (e) {
+      showSnackbar(e instanceof Error && e.message ? e.message : "Couldn't restore that backup");
+    } finally {
+      setRestoring(false);
+    }
+  };
   const next = () => (last ? done() : pager.current?.scrollTo({ x: width * (page + 1), animated: true }));
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => setPage(Math.round(e.nativeEvent.contentOffset.x / width));
 
@@ -109,6 +133,16 @@ function Welcome() {
           ))}
         </View>
         <Button label={last ? 'Get started' : 'Next'} icon="arrowForward" height={56} onPress={next} />
+        {Platform.OS === 'android' && (
+          <Button
+            label={restoring ? 'Restoring…' : 'Restore from a backup'}
+            icon="history"
+            variant="text"
+            size="s"
+            height={44}
+            onPress={() => void restore()}
+          />
+        )}
       </View>
     </View>
   );

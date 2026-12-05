@@ -14,6 +14,8 @@ import { askNotificationPermission, notificationsBlocked, syncFeedTask } from '@
 import { authenticate, canLock } from '@/features/lock/lock';
 import { MarkdownView } from '@/features/notes/MarkdownView';
 import { useTotals } from '@/features/stash/queries';
+import { folderLabel } from '@/features/vault/manifest';
+import { backupNow, chooseFolder, restoreFrom, setBackupFolder, useVault } from '@/features/vault/vault';
 import { appVersion, buildNumber, findUpdate, installRelease, type Release, RELEASES_URL, SOURCE_URL, useUpdate } from '@/features/updates/updates';
 import { TransitionScreen, useTransitionClose } from '@/motion/transition/TransitionScreen';
 import { MotionSpec } from '@/motion/tokens';
@@ -26,10 +28,12 @@ import type { IconName } from '@/theme/icons';
 import { DEFAULT_SEED, seedPalette, SEED_COLORS } from '@/theme/palette';
 import { Layout } from '@/theme/tokens';
 import { BackPill } from '@/ui/BackPill';
+import { Button } from '@/ui/Button';
 import { ButtonGroup, type GroupItem } from '@/ui/ButtonGroup';
 import { Ico } from '@/ui/Ico';
 import { PressableSurface } from '@/ui/PressableSurface';
 import { ProgressBar } from '@/ui/ProgressBar';
+import { relativeTime } from '@/lib/format';
 import { showSnackbar } from '@/ui/Snackbar';
 import { Switch } from '@/ui/Switch';
 import { Text } from '@/ui/Text';
@@ -167,6 +171,12 @@ function Settings() {
         <AppLockRows />
       </Section>
 
+      {Platform.OS === 'android' && (
+        <Section title="Keep after uninstall">
+          <VaultRows />
+        </Section>
+      )}
+
       <Section title="Data">
         <Row
           icon="upload"
@@ -272,6 +282,121 @@ const LOCK_AFTER_ITEMS: GroupItem<`${LockAfter}`>[] = [
  * "Lock app": the system prompt (fingerprint, face, or the screen lock PIN / pattern /
  * password) guards opening Stash. Turning it on or off asks once, so nobody else can change it.
  */
+/**
+ * Backups that survive uninstalling (on by default). Android deletes the app's data on
+ * uninstall; with this on, Stash keeps a copy in a folder the user picks and can restore it.
+ */
+function VaultRows() {
+  const on = useSettings((s) => s.vaultOn);
+  const uri = useSettings((s) => s.vaultUri);
+  const savedAt = useSettings((s) => s.vaultSavedAt);
+  const setOn = useSettings((s) => s.setVaultOn);
+  const busy = useVault((v) => v.busy);
+  const error = useVault((v) => v.error);
+  const { colors } = useAppTheme();
+  // Re-render "Saved 3 min ago" once a minute while the page is open.
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 60_000);
+    return () => clearInterval(t);
+  }, []);
+
+  const restore = async (from: string) => {
+    try {
+      const n = await restoreFrom(from);
+      showSnackbar(n ? `Restored ${plural(n, 'item')}` : 'Restored your stash');
+    } catch (e) {
+      showSnackbar(e instanceof Error && e.message ? e.message : "Couldn't restore that backup");
+    }
+  };
+
+  const choose = async () => {
+    const picked = await chooseFolder();
+    if (!picked) return;
+    // A backup from before a reinstall: restore it first; the folder is only used after that.
+    if (picked.backup && !uri) {
+      showSnackbar(`Found a backup from ${relativeTime(new Date(picked.backup.savedAt))}`, {
+        label: 'Restore',
+        onPress: () => void restore(picked.uri).then(() => setBackupFolder(picked.uri)),
+      });
+      return;
+    }
+    setBackupFolder(picked.uri);
+    showSnackbar('Backing up to this folder');
+  };
+
+  const toggle = () => {
+    setOn(!on);
+    if (on) showSnackbar('Backups paused. The copy already in the folder stays there.');
+    else if (uri) void backupNow();
+  };
+
+  const count = on ? (uri ? 4 : 2) : 1;
+  const status =
+    busy === 'saving'
+      ? 'Saving…'
+      : busy === 'restoring'
+        ? 'Restoring…'
+        : (error ?? (savedAt ? `Saved ${relativeTime(new Date(savedAt))}` : 'Not saved yet'));
+
+  return (
+    <>
+      <Row
+        icon="database"
+        title="Keep a copy outside the app"
+        supporting={
+          on
+            ? 'Items, notes and files are copied to a folder you choose, so reinstalling Stash can bring them back'
+            : 'Off: uninstalling Stash deletes everything in it'
+        }
+        index={0}
+        count={count}
+        onPress={toggle}
+        role="switch"
+        checked={on}
+        trailing={<Switch value={on} onValueChange={toggle} decorative />}
+      />
+      {on && (
+        <Row
+          icon="folderOpen"
+          title="Backup folder"
+          supporting={uri ? folderLabel(uri) : 'Not chosen yet. Nothing is kept until you choose one (for example Documents).'}
+          index={1}
+          count={count}
+          trailing={<Button label={uri ? 'Change' : 'Choose'} variant={uri ? 'text' : 'filled'} size="s" height={40} onPress={() => void choose()} />}
+        />
+      )}
+      {on && uri && (
+        <Row
+          icon="cloudDone"
+          title="Last backup"
+          supporting={status}
+          index={2}
+          count={count}
+          trailing={<Button label="Back up now" variant="text" size="s" height={40} onPress={() => void backupNow()} />}
+        />
+      )}
+      {on && uri && (
+        <Row
+          icon="history"
+          title="Restore from a backup"
+          supporting="Brings back items from a Stash backup folder. Nothing here is deleted."
+          index={3}
+          count={count}
+          onPress={() =>
+            void chooseFolder().then((picked) => {
+              if (!picked) return;
+              if (!picked.backup) showSnackbar("There's no Stash backup in that folder");
+              else void restore(picked.uri);
+            })
+          }
+          trailing={<Ico name="chevronRight" color={colors.onSurfaceVariant} />}
+        />
+      )}
+    </>
+  );
+}
+
 function AppLockRows() {
   const appLock = useSettings((s) => s.appLock);
   const lockAfter = useSettings((s) => s.lockAfter);

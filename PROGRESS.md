@@ -211,6 +211,18 @@ new-post notifications.
   minify, so only release builds crashed: check release-only changes with a release build
   under a test app id (`applicationIdSuffix ".rtest"` in the generated build.gradle).
 
+## Done 2026-12-05 (not on device yet; no native rebuild needed)
+- Custom theme: custom seeds and wallpaper colors use TonalSpot (2021), the same calm scheme
+  as the default (Expressive tinted every surface and made the app one loud color). Smart-view
+  pages take theme roles instead of fixed purple seeds. Tests in `palette.test.ts`.
+- Keep after uninstall (`src/features/vault/`, Settings → Keep after uninstall, on by default):
+  copies every table as JSON (`stash-data.json`), files/ and thumbs/ (incremental) and a
+  manifest into "Stash backup" inside a folder picked with the system folder picker (SAF).
+  Automatic after user-table writes (20 s quiet, ≤2 min, ≥1 min apart) and on leaving the app.
+  Restore from Settings or the welcome screen ("Restore from a backup"); paths are rebased,
+  existing rows kept. An empty stash never overwrites a backup that has items. Existing users
+  get a one-time "Set up" snackbar. Feeds come back without articles (they refetch).
+
 ## Next
 Roadmap (in order, tracked at https://claude.ai/artifact/AimQzdGP6PGHB7FMd3RHHo): read-later queue
 on Home · highlights per item (jump to page, export) · search inside PDFs · duplicate warning +

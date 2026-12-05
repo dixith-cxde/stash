@@ -31,6 +31,21 @@ type Settings = {
   feedNotifyHours: FeedNotifyHours;
   /** Feed ids left out of the new-posts notification. */
   mutedFeeds: string[];
+  /**
+   * Keep a copy of the stash in a folder outside the app (survives uninstall). On by default;
+   * it starts working once a folder is chosen (vaultUri).
+   */
+  vaultOn: boolean;
+  /** The folder the user picked (Storage Access Framework tree URI). */
+  vaultUri: string | null;
+  /** Last successful backup (ms since epoch). */
+  vaultSavedAt: number | null;
+  /** The one-time "keep your stash if you uninstall" prompt was shown. */
+  vaultPrompted: boolean;
+  setVaultOn: (on: boolean) => void;
+  setVaultUri: (uri: string | null) => void;
+  setVaultSavedAt: (at: number | null) => void;
+  setVaultPrompted: (on: boolean) => void;
   setFeedNotify: (on: boolean) => void;
   setFeedNotifyHours: (h: FeedNotifyHours) => void;
   toggleMutedFeed: (feedId: string) => void;
@@ -61,6 +76,14 @@ export const useSettings = create<Settings>()(
       feedNotify: false,
       feedNotifyHours: 4,
       mutedFeeds: [],
+      vaultOn: true,
+      vaultUri: null,
+      vaultSavedAt: null,
+      vaultPrompted: false,
+      setVaultOn: (vaultOn) => set({ vaultOn }),
+      setVaultUri: (vaultUri) => set({ vaultUri }),
+      setVaultSavedAt: (vaultSavedAt) => set({ vaultSavedAt }),
+      setVaultPrompted: (vaultPrompted) => set({ vaultPrompted }),
       setFeedNotify: (feedNotify) => set({ feedNotify }),
       setFeedNotifyHours: (feedNotifyHours) => set({ feedNotifyHours }),
       toggleMutedFeed: (id) =>
