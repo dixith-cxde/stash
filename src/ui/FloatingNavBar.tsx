@@ -99,7 +99,8 @@ export function FloatingNavBar({ items, selectedKey, onSelect, fabLabel, fabItem
           />
         ))}
       </Animated.View>
-      <Animated.View style={[styles.fabGrow, fabGrow]}>
+      {/* While the menu is up its close button stands in for the FAB; hide this one so only one shows. */}
+      <Animated.View style={[styles.fabGrow, fabGrow, menu !== 'closed' && styles.covered]}>
         <PressableSurface
           corner={OUTER_CORNER}
           pressedCorner={Corner.large}
@@ -116,7 +117,16 @@ export function FloatingNavBar({ items, selectedKey, onSelect, fabLabel, fabItem
           open={menu === 'open'}
           onRequestClose={requestClose}
           onClosed={closed}
-          fab={{ size: Layout.navBarHeight, bottom: insets.bottom + Layout.navBarBottom, right: Layout.gutter, innerCorner: INNER_CORNER }}
+          fab={{
+            size: Layout.navBarHeight,
+            bottom: insets.bottom + Layout.navBarBottom,
+            right: Layout.gutter,
+            innerCorner: INNER_CORNER,
+            outerCorner: OUTER_CORNER,
+            grow: hidden,
+            grownScale: FAB_GROWN_SCALE,
+            grownCorner: FAB_GROWN_CORNER,
+          }}
         />
       )}
     </View>
@@ -243,5 +253,8 @@ const styles = StyleSheet.create({
   /** Grows from its bottom-right corner, so it stays anchored where it sits. */
   fabGrow: {
     transformOrigin: 'right bottom',
+  },
+  covered: {
+    opacity: 0,
   },
 });

@@ -23,8 +23,22 @@ const STAGGER_MS = 30;
 
 type Props = {
   items: FabMenuItem[];
-  /** Where the FAB sits, so the close button lands exactly on it. */
-  fab: { size: number; bottom: number; right: number; innerCorner: number };
+  /**
+   * Where the FAB sits and how it is shaped, so the close button lands exactly on it. `grow`
+   * (0..1) is how far it has grown into the standalone FAB (scroll hid the bar): the close
+   * button follows the same scale and corners, so it covers the FAB instead of sitting
+   * smaller on top of it.
+   */
+  fab: {
+    size: number;
+    bottom: number;
+    right: number;
+    innerCorner: number;
+    outerCorner: number;
+    grow?: SharedValue<number> | null;
+    grownScale?: number;
+    grownCorner?: number;
+  };
   /** False plays the exit; `onClosed` runs when it ends (unmount then). */
   open: boolean;
   /** Scrim, Back, close button or an item: ask the parent to set `open` to false. */
@@ -65,6 +79,22 @@ export function FabMenu({ items, fab, open, onRequestClose, onClosed }: Props) {
   }, [onRequestClose]);
 
   const scrim = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, progress.get())) }));
+  const { grow, innerCorner, outerCorner, grownScale = 1, grownCorner = innerCorner } = fab;
+  const closeGrow = useAnimatedStyle(() => {
+    const h = grow ? grow.get() : 0;
+    return { transform: [{ scale: 1 + h * (grownScale - 1) }] };
+  });
+  const closeShape = useAnimatedStyle(() => {
+    const h = grow ? grow.get() : 0;
+    const inner = innerCorner + (grownCorner - innerCorner) * h;
+    const outer = outerCorner + (grownCorner - outerCorner) * h;
+    return {
+      borderTopLeftRadius: inner,
+      borderBottomLeftRadius: inner,
+      borderTopRightRadius: outer,
+      borderBottomRightRadius: outer,
+    };
+  });
   const closeIcon = useAnimatedStyle(() => ({ transform: [{ rotate: `${(1 - progress.get()) * -90}deg` }] }));
 
   return (
@@ -82,28 +112,19 @@ export function FabMenu({ items, fab, open, onRequestClose, onClosed }: Props) {
             <MenuItem key={item.label} item={item} index={items.length - 1 - i} progress={progress} onClose={onRequestClose} />
           ))}
         </View>
-        <PressableSurface
-          corner={fab.size / 2}
-          pressedCorner={Corner.large}
-          onPress={onRequestClose}
-          accessibilityLabel="Close"
-          style={[
-            styles.close,
-            {
-              width: fab.size,
-              height: fab.size,
-              right: fab.right,
-              bottom: fab.bottom,
-              borderTopLeftRadius: fab.innerCorner,
-              borderBottomLeftRadius: fab.innerCorner,
-              backgroundColor: colors.primary,
-            },
-          ]}
-        >
-          <Animated.View style={closeIcon}>
-            <Ico name="close" size={28} color={colors.onPrimary} />
-          </Animated.View>
-        </PressableSurface>
+        <Animated.View style={[styles.closeWrap, { right: fab.right, bottom: fab.bottom }, closeGrow]}>
+          <PressableSurface
+            corner={outerCorner}
+            pressedCorner={Corner.large}
+            onPress={onRequestClose}
+            accessibilityLabel="Close"
+            style={[styles.close, { width: fab.size, height: fab.size, backgroundColor: colors.primary }, closeShape]}
+          >
+            <Animated.View style={closeIcon}>
+              <Ico name="close" size={28} color={colors.onPrimary} />
+            </Animated.View>
+          </PressableSurface>
+        </Animated.View>
       </View>
     </Portal>
   );
@@ -163,8 +184,12 @@ const styles = StyleSheet.create({
     paddingLeft: 20,
     paddingRight: 24,
   },
-  close: {
+  /** Scales from its bottom-right corner, like the FAB it covers. */
+  closeWrap: {
     position: 'absolute',
+    transformOrigin: 'right bottom',
+  },
+  close: {
     alignItems: 'center',
     justifyContent: 'center',
   },
