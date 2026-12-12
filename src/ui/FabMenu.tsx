@@ -95,6 +95,13 @@ export function FabMenu({ items, fab, open, onRequestClose, onClosed }: Props) {
       borderBottomRightRadius: outer,
     };
   });
+  // The close button grows upward from its bottom edge; lift the items by the same amount so
+  // the nearest one keeps its gap instead of sliding under the grown button.
+  const fabSize = fab.size;
+  const itemsLift = useAnimatedStyle(() => {
+    const h = grow ? grow.get() : 0;
+    return { transform: [{ translateY: -h * fabSize * (grownScale - 1) }] };
+  });
   const closeIcon = useAnimatedStyle(() => ({ transform: [{ rotate: `${(1 - progress.get()) * -90}deg` }] }));
 
   return (
@@ -103,15 +110,15 @@ export function FabMenu({ items, fab, open, onRequestClose, onClosed }: Props) {
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: withAlpha(colors.scrim, 0.32) }, scrim]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={onRequestClose} accessibilityLabel="Close menu" />
         </Animated.View>
-        <View
+        <Animated.View
           pointerEvents="box-none"
-          style={[styles.items, { right: fab.right, bottom: fab.bottom + fab.size + 12 }]}
+          style={[styles.items, { right: fab.right, bottom: fab.bottom + fab.size + 12 }, itemsLift]}
           accessibilityRole="menu"
         >
           {items.map((item, i) => (
             <MenuItem key={item.label} item={item} index={items.length - 1 - i} progress={progress} onClose={onRequestClose} />
           ))}
-        </View>
+        </Animated.View>
         <Animated.View style={[styles.closeWrap, { right: fab.right, bottom: fab.bottom }, closeGrow]}>
           <PressableSurface
             corner={outerCorner}
