@@ -436,6 +436,7 @@ export type DirNode = Dir & {
 async function withDirCounts(rows: Dir[]): Promise<DirNode[]> {
   if (!rows.length) return [];
   const ids = rows.map((r) => r.id);
+  const collectionIds = [...new Set(rows.map((r) => r.collectionId).filter((c): c is string => !!c))];
   const [items, kids, cols, covers] = await Promise.all([
     db
       .select({ dirId: bookmarks.dirId, n: count() })
@@ -443,27 +444,28 @@ async function withDirCounts(rows: Dir[]): Promise<DirNode[]> {
       .where(and(inArray(bookmarks.dirId, ids), eq(bookmarks.isArchived, false)))
       .groupBy(bookmarks.dirId),
     db.select({ parentId: dirs.parentId, n: count() }).from(dirs).where(inArray(dirs.parentId, ids)).groupBy(dirs.parentId),
-    db.select({ id: folders.id, name: folders.name }).from(folders),
-    db
-      .select({ dirId: bookmarks.dirId, thumb: bookmarks.thumbPath, image: bookmarks.imageUrl })
-      .from(bookmarks)
-      .where(
-        and(
-          inArray(bookmarks.dirId, ids),
-          eq(bookmarks.isArchived, false),
-          or(isNotNull(bookmarks.thumbPath), isNotNull(bookmarks.imageUrl)),
-        ),
-      )
-      .orderBy(desc(bookmarks.createdAt)),
+    collectionIds.length
+      ? db.select({ id: folders.id, name: folders.name }).from(folders).where(inArray(folders.id, collectionIds))
+      : Promise.resolve([]),
+    // The three newest covers per folder, ranked in SQL so large folders don't load every row.
+    db.all<{ dirId: string; uri: string }>(sql`
+      select dir_id as dirId, coalesce(thumb_path, image_url) as uri from (
+        select dir_id, thumb_path, image_url,
+          row_number() over (partition by dir_id order by created_at desc) as rn
+        from bookmarks
+        where dir_id in (${sql.join(ids, sql`, `)}) and is_archived = 0
+          and (thumb_path is not null or image_url is not null)
+      ) where rn <= 3 order by dir_id, rn
+    `),
   ]);
   const itemN = new Map(items.map((r) => [r.dirId!, r.n]));
   const kidN = new Map(kids.map((r) => [r.parentId!, r.n]));
   const colName = new Map(cols.map((c) => [c.id, c.name]));
   const coverMap = new Map<string, string[]>();
   for (const c of covers) {
-    const list = coverMap.get(c.dirId!) ?? [];
-    const uri = c.thumb ?? c.image;
-    if (uri && list.length < 3) coverMap.set(c.dirId!, [...list, uri]);
+    const list = coverMap.get(c.dirId);
+    if (list) list.push(c.uri);
+    else coverMap.set(c.dirId, [c.uri]);
   }
   return rows.map((r) => ({
     ...r,
@@ -499,11 +501,14 @@ export type DirOption = Dir & { depth: number; path: string };
 /** Every folder, depth-first, with its full path ("Trip / Tickets"), for pickers. */
 export async function dirTree(): Promise<DirOption[]> {
   const rows = await db.select().from(dirs).orderBy(...dirOrder);
+  const present = new Set(rows.map((r) => r.id));
   const children = new Map<string | null, Dir[]>();
   for (const r of rows) {
     // A parent that no longer exists counts as top level.
-    const key = r.parentId && rows.some((p) => p.id === r.parentId) ? r.parentId : null;
-    children.set(key, [...(children.get(key) ?? []), r]);
+    const key = r.parentId && present.has(r.parentId) ? r.parentId : null;
+    const list = children.get(key);
+    if (list) list.push(r);
+    else children.set(key, [r]);
   }
   const out: DirOption[] = [];
   const walk = (parent: string | null, depth: number, prefix: string) => {
@@ -523,15 +528,19 @@ export async function getDir(id: string): Promise<Dir | undefined> {
 
 /** The folder and its ancestors, outermost first (for breadcrumbs). */
 export async function dirPath(id: string): Promise<Dir[]> {
-  const out: Dir[] = [];
-  let cur = await getDir(id);
-  const seen = new Set<string>();
-  while (cur && !seen.has(cur.id)) {
-    seen.add(cur.id);
-    out.unshift(cur);
-    cur = cur.parentId ? await getDir(cur.parentId) : undefined;
-  }
-  return out;
+  // One recursive query, capped at 64 levels so a parent loop (blocked by updateDir) still ends.
+  const chain = await db.all<{ id: string; depth: number }>(sql`
+    with recursive up(id, parent_id, depth) as (
+      select id, parent_id, 0 from dirs where id = ${id}
+      union
+      select d.id, d.parent_id, up.depth + 1 from dirs d join up on d.id = up.parent_id where up.depth < 64
+    )
+    select id, max(depth) as depth from up group by id
+  `);
+  if (!chain.length) return [];
+  const rows = await db.select().from(dirs).where(inArray(dirs.id, chain.map((c) => c.id)));
+  const depth = new Map(chain.map((c) => [c.id, c.depth]));
+  return rows.sort((a, b) => depth.get(b.id)! - depth.get(a.id)!);
 }
 
 export async function createDir(input: {

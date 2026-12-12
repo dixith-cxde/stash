@@ -45,7 +45,7 @@ import {
  */
 
 const USER_TABLES = new Set([
-  'folders', 'bookmarks', 'tags', 'bookmark_tags', 'lists', 'list_items', 'highlights', 'highlight_tags', 'feeds',
+  'folders', 'dirs', 'bookmarks', 'tags', 'bookmark_tags', 'lists', 'list_items', 'highlights', 'highlight_tags', 'feeds',
 ]);
 const QUIET = 20_000;
 const MAX_WAIT = 120_000;
@@ -76,7 +76,7 @@ function subdir(dir: Directory, name: string): Directory {
 /** The "Stash backup" folder inside what the user picked (or the picked folder itself). */
 function vaultRoot(uri: string, create: boolean): Directory | null {
   const picked = new Directory(uri);
-  if (picked.name === VAULT_DIR_NAME || childOf(picked, MANIFEST_NAME)) return picked;
+  if (picked.name === VAULT_DIR_NAME || readable(picked, MANIFEST_NAME)) return picked;
   const found = childOf(picked, VAULT_DIR_NAME);
   if (found instanceof Directory) return found;
   return create ? picked.createDirectory(VAULT_DIR_NAME) : null;
@@ -84,16 +84,66 @@ function vaultRoot(uri: string, create: boolean): Directory | null {
 
 const fileNames = (dir: Directory) => dir.list().filter((e): e is File => e instanceof File);
 
-async function writeText(dir: Directory, name: string, text: string) {
-  const old = childOf(dir, name);
-  if (old) old.delete();
-  await dir.createFile(name, 'application/json').write(text);
+/** Where a file is written before it replaces `name` (same extension, so providers keep it). */
+const pendingName = (name: string) => `next-${name}`;
+
+/**
+ * `name`, or the fully written copy that was about to replace it if a save stopped between
+ * deleting the old file and renaming the new one.
+ */
+function readable(dir: Directory, name: string) {
+  const f = childOf(dir, name) ?? childOf(dir, pendingName(name));
+  return f instanceof File ? f : undefined;
 }
 
-/** Copies a file into a folder under the same name, replacing one already there. */
+/**
+ * Replaces `name` with `text` without a moment where neither exists: the new text is written
+ * in full under a temporary name first, and the old file is deleted only after that.
+ */
+async function writeText(dir: Directory, name: string, text: string) {
+  const tmpName = pendingName(name);
+  childOf(dir, tmpName)?.delete();
+  const tmp = dir.createFile(tmpName, 'application/json');
+  await tmp.write(text);
+  childOf(dir, name)?.delete();
+  try {
+    tmp.rename(name);
+  } catch (e) {
+    // Provider can't rename: write the final file too. The temp copy stays until then, and
+    // `readable` falls back to it.
+    devWarn('[vault rename]', e);
+    await dir.createFile(name, 'application/json').write(text);
+    tmp.delete();
+  }
+}
+
+/**
+ * Copies a file into a folder under the same name, replacing one already there. The old copy
+ * is set aside first and put back if the copy fails, so a failed copy never loses it.
+ */
 async function copyInto(src: File, dir: Directory) {
   const old = childOf(dir, src.name);
-  if (old) old.delete();
+  const asideName = `${src.name}.replaced`;
+  let aside: File | undefined;
+  if (old instanceof File) {
+    childOf(dir, asideName)?.delete();
+    try {
+      old.rename(asideName);
+      aside = old;
+    } catch {
+      old.delete();
+    }
+  }
+  try {
+    await copyFile(src, dir);
+    aside?.delete();
+  } catch (e) {
+    if (aside && !childOf(dir, src.name)) aside.rename(src.name);
+    throw e;
+  }
+}
+
+async function copyFile(src: File, dir: Directory) {
   try {
     await src.copy(dir);
     if (childOf(dir, src.name)) return;
@@ -103,8 +153,7 @@ async function copyInto(src: File, dir: Directory) {
   // Some document providers refuse a direct copy: write the bytes instead (small files only).
   if ((src.size ?? 0) > MEMORY_COPY_MAX) throw new Error(`Couldn't copy ${src.name}`);
   const bytes = await src.bytes();
-  const leftover = childOf(dir, src.name);
-  if (leftover) leftover.delete();
+  childOf(dir, src.name)?.delete();
   await dir.createFile(src.name, null).write(bytes);
 }
 
@@ -129,8 +178,8 @@ function presentKeys(root: Directory): Set<string> {
 }
 
 async function readManifest(root: Directory): Promise<Manifest | null> {
-  const f = childOf(root, MANIFEST_NAME);
-  return f instanceof File ? parseManifest(await f.text()) : null;
+  const f = readable(root, MANIFEST_NAME);
+  return f ? parseManifest(await f.text()) : null;
 }
 
 const errorText = (e: unknown) =>
@@ -311,8 +360,8 @@ export async function restoreFrom(uri: string): Promise<number> {
         devWarn('[vault restore file]', key, e);
       }
     }
-    const dataFile = childOf(root, DB_NAME);
-    if (!(dataFile instanceof File)) throw new Error('The backup is missing its data file.');
+    const dataFile = readable(root, DB_NAME);
+    if (!dataFile) throw new Error('The backup is missing its data file.');
     const data = JSON.parse(await dataFile.text());
     // Rows store absolute paths; this install's folder can differ.
     const roots = { files: localDir('files').uri, thumbs: localDir('thumbs').uri };

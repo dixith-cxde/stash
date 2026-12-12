@@ -136,21 +136,39 @@ export async function importData(data: Record<string, unknown[] | unknown> & { a
     // Parents before children so foreign keys resolve.
     const sortedFolders = [...(rows('folders') ?? [])].sort((a, b) => (a.parentId ? 1 : 0) - (b.parentId ? 1 : 0));
     await insert(folders, sortedFolders);
-    // Folders (dirs): parents first, so nested ones find theirs.
+    // Folders (dirs): parents first, so nested ones find theirs. A parent, collection or folder
+    // that is in neither the backup nor this stash is dropped from the row (top level, no
+    // collection, no folder) instead of failing the whole import on a foreign key.
     const dirRows = rows('dirs') ?? [];
+    const knownDirs = new Set<unknown>([...(await tx.select({ id: dirs.id }).from(dirs)).map((d) => d.id), ...dirRows.map((d) => d.id)]);
+    const knownCollections = new Set<unknown>((await tx.select({ id: folders.id }).from(folders)).map((f) => f.id));
     const placed = new Set<unknown>();
     const ordered: Record<string, unknown>[] = [];
-    for (let pass = 0; pass < 32 && ordered.length < dirRows.length; pass++) {
+    const place = (d: Record<string, unknown>, parentId: unknown) => {
+      placed.add(d.id);
+      ordered.push({
+        ...d,
+        parentId: parentId && knownDirs.has(parentId) ? parentId : null,
+        collectionId: d.collectionId && knownCollections.has(d.collectionId) ? d.collectionId : null,
+      });
+    };
+    const inBackup = new Set(dirRows.map((d) => d.id));
+    let progressed = true;
+    while (progressed) {
+      progressed = false;
       for (const d of dirRows) {
-        if (placed.has(d.id) || (d.parentId && !placed.has(d.parentId) && dirRows.some((p) => p.id === d.parentId))) continue;
-        placed.add(d.id);
-        ordered.push(d);
+        if (placed.has(d.id) || (d.parentId && inBackup.has(d.parentId) && !placed.has(d.parentId))) continue;
+        place(d, d.parentId);
+        progressed = true;
       }
     }
+    // Whatever is left sits in a parent loop: break it by moving those folders to the top.
+    for (const d of dirRows) if (!placed.has(d.id)) place(d, null);
     await insert(dirs, ordered);
-    await insert(tags, rows('tags'));
-    await insert(lists, rows('lists'));
-    await insert(bookmarks, rows('bookmarks')?.map(sanitizeBookmark));
+    await insert(
+      bookmarks,
+      rows('bookmarks')?.map((b) => ({ ...sanitizeBookmark(b), dirId: b.dirId && knownDirs.has(b.dirId) ? b.dirId : null })),
+    );
     await insert(bookmarkTags, rows('bookmarkTags'));
     await insert(listItems, rows('listItems'));
     await insert(highlights, rows('highlights')?.map(sanitizeHighlight));
