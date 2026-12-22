@@ -240,14 +240,18 @@ private fun Welcome() {
                 }
             }
         }
-        Row(
+        // Footer: page dots on their own line, then Restore (text) and Next (filled) side by side,
+        // so neither button can cover the dots on narrow screens.
+        androidx.compose.foundation.layout.Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            ) {
                 PAGES.forEachIndexed { i, _ ->
                     val on = i == page
                     val w by animateDpAsState(if (on) 24.dp else 8.dp, springs.fastSpatialSpec(), label = "dot")
@@ -265,20 +269,26 @@ private fun Welcome() {
                     )
                 }
             }
-            StashButton(
-                onClick = next,
-                label = if (last) "Get started" else "Next",
-                icon = IconName.ArrowForward,
-                height = 56.dp,
-            )
-            StashButton(
-                onClick = restore,
-                label = if (restoring) "Restoring…" else "Restore from a backup",
-                icon = IconName.History,
-                variant = StashButtonVariant.TEXT,
-                size = ButtonSizeName.S,
-                height = 44.dp,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                StashButton(
+                    onClick = restore,
+                    label = if (restoring) "Restoring…" else "Restore backup",
+                    icon = IconName.History,
+                    variant = StashButtonVariant.TEXT,
+                    size = ButtonSizeName.S,
+                    height = 44.dp,
+                )
+                StashButton(
+                    onClick = next,
+                    label = if (last) "Get started" else "Next",
+                    icon = IconName.ArrowForward,
+                    height = 56.dp,
+                )
+            }
         }
     }
 }

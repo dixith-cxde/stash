@@ -545,9 +545,9 @@ private fun NoteCard(b: BookmarkWithTags, copy: CopyTargets, onLongPress: () -> 
             }
             StashText(
                 text = if (tasks.isNotEmpty()) {
-                    "$done of ${tasks.size} done · ${ago(b.updatedAt)} ago"
+                    "$done of ${tasks.size} done · ${Formatters.relativeTime(b.updatedAt)}"
                 } else {
-                    "Edited ${ago(b.updatedAt)} ago"
+                    "Edited ${Formatters.relativeTime(b.updatedAt)}"
                 },
                 variant = StashTypeVariant.LabelMedium,
                 color = colors.onSurfaceVariant,

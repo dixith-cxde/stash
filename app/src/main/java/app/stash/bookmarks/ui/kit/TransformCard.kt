@@ -218,9 +218,8 @@ fun TransformCard(
             },
             accessibilityLabel = accessibilityLabel,
             accessibilityRole = if (selecting) Role.Checkbox else Role.Button,
-            modifier = Modifier
-                .fillMaxSize()
-                .background(color),
+            containerColor = color,
+            modifier = Modifier.fillMaxSize(),
         ) {
             Box(
                 modifier = Modifier

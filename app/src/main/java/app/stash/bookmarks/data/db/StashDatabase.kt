@@ -54,7 +54,8 @@ class StashDatabase(
     constructor(
         context: Context,
         dbName: String? = Migrations.DB_FILE_NAME,
-        factory: SupportSQLiteOpenHelper.Factory = FrameworkSQLiteOpenHelperFactory(),
+        // Bundled SQLite (FTS5 included): the platform build has no FTS5, and the RN database has FTS5 triggers.
+        factory: SupportSQLiteOpenHelper.Factory = io.requery.android.database.sqlite.RequerySQLiteOpenHelperFactory(),
         invalidationBus: DbInvalidationBus = DbInvalidationBus(),
     ) : this(
         openHelper = factory.create(
@@ -110,17 +111,19 @@ class StashDatabase(
         // Ensure kv table exists regardless of migration state.
         db.execSQL(Migrations.KV_TABLE_SQL)
 
-        var currentVersion = queryUserVersion(db)
-
-        // Upgrade path if opening an existing database created by Drizzle in the RN build:
-        // Drizzle tracks applied migrations in `__drizzle_migrations` and leaves user_version = 0.
-        if (currentVersion == 0 && tableExists(db, "__drizzle_migrations")) {
-            currentVersion = queryScalarInt(db, "SELECT count(*) FROM `__drizzle_migrations`")
-                .coerceIn(0, Migrations.SCHEMA_VERSION)
-            if (currentVersion > 0) {
-                db.execSQL("PRAGMA user_version = $currentVersion")
-            }
+        // The schema version lives in `kv`, not in PRAGMA user_version: the open helper stamps
+        // user_version itself on first open (before this runs), which hid fresh installs and
+        // RN databases from the checks below.
+        var currentVersion = storedSchemaVersion(db) ?: when {
+            // Database created by Drizzle in the RN build: one row per applied migration.
+            tableExists(db, "__drizzle_migrations") ->
+                queryScalarInt(db, "SELECT count(*) FROM `__drizzle_migrations`")
+                    .coerceIn(0, Migrations.SCHEMA_VERSION)
+            // Fresh install.
+            !tableExists(db, "bookmarks") -> 0
+            else -> queryUserVersion(db).coerceIn(0, Migrations.SCHEMA_VERSION)
         }
+        android.util.Log.i("StashDatabase", "schema $currentVersion -> ${Migrations.SCHEMA_VERSION}, sqlite ${caps.sqliteVersion}, fts5=${caps.hasFts5}")
 
         if (currentVersion < Migrations.SCHEMA_VERSION) {
             db.beginTransaction()
@@ -136,7 +139,26 @@ class StashDatabase(
                         db.execSQL(sql)
                     }
                 }
-                db.execSQL("PRAGMA user_version = ${Migrations.SCHEMA_VERSION}")
+                db.execSQL(
+                    "INSERT OR REPLACE INTO `kv` (`key`, `value`) VALUES (?, ?)",
+                    arrayOf<Any?>(SCHEMA_KEY, Migrations.SCHEMA_VERSION.toString()),
+                )
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        }
+
+        // A database made while FTS5 was unavailable has no search index: build it now, and fill
+        // it from the rows already there.
+        if (caps.hasFts5 && !tableExists(db, "bookmarks_fts")) {
+            db.beginTransaction()
+            try {
+                for (stmt in Migrations.MIGRATION_0001_FTS + Migrations.MIGRATION_0005_SEARCH_VOCAB) {
+                    db.execSQL(Migrations.adaptTimestampDefaults(stmt, caps.supportsUnixepochSubsec))
+                }
+                db.execSQL("INSERT INTO `bookmarks_fts`(`bookmarks_fts`) VALUES ('rebuild')")
+                db.execSQL("INSERT INTO `highlights_fts`(`highlights_fts`) VALUES ('rebuild')")
                 db.setTransactionSuccessful()
             } finally {
                 db.endTransaction()
@@ -255,6 +277,13 @@ class StashDatabase(
     companion object {
         fun newId(): String = java.util.UUID.randomUUID().toString()
 
+        private const val SCHEMA_KEY = "kt_schema_version"
+
+        private fun storedSchemaVersion(db: SupportSQLiteDatabase): Int? =
+            db.query("SELECT `value` FROM `kv` WHERE `key` = ?", arrayOf(SCHEMA_KEY)).use { c ->
+                if (c.moveToFirst()) c.getString(0)?.toIntOrNull() else null
+            }
+
         private fun queryUserVersion(db: SupportSQLiteDatabase): Int =
             queryScalarInt(db, "PRAGMA user_version")
 
@@ -271,25 +300,13 @@ class StashDatabase(
             val version = db.query("SELECT sqlite_version()").use { c ->
                 if (c.moveToFirst()) c.getString(0) else "3.18.0"
             }
-            var hasFts5 = false
-            db.query("PRAGMA compile_options").use { c ->
-                while (c.moveToNext()) {
-                    val opt = c.getString(0)
-                    if (opt.equals("ENABLE_FTS5", ignoreCase = true)) {
-                        hasFts5 = true
-                        break
-                    }
-                }
-            }
-            // Also verify fts5vocab is usable if ENABLE_FTS5 is reported.
-            if (hasFts5) {
-                hasFts5 = try {
-                    db.query("SELECT sqlite_compileoption_used('ENABLE_FTS5')").use { c ->
-                        c.moveToFirst() && c.getInt(0) == 1
-                    }
-                } catch (_: Exception) {
-                    hasFts5
-                }
+            // Ask SQLite directly: compile_options doesn't always list FTS5 even when it's built in.
+            val hasFts5 = try {
+                db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS temp.`__fts5_probe` USING fts5(x)")
+                db.execSQL("DROP TABLE IF EXISTS temp.`__fts5_probe`")
+                true
+            } catch (_: Exception) {
+                false
             }
             return SqlCapabilities(
                 sqliteVersion = version,

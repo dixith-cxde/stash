@@ -22,6 +22,11 @@ android {
     }
 
     buildTypes {
+        // Debug installs beside the release app (its own id and data), for phone tests.
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -87,6 +92,7 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     implementation(libs.androidx.sqlite)
     implementation(libs.androidx.sqlite.framework)
+    implementation(libs.requery.sqlite)
 
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.documentfile)

@@ -77,7 +77,7 @@ fun StashAppRoot(app: StashApplication) {
                             }
                         }
                     }
-                    StashSnackbarHost()
+                    StashSnackbarHost(Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
                     LockScreenOverlay(lockManager = app.lockManager, settingsStore = app.settingsStore)
                 }
                 CaptureListener()

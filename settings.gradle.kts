@@ -31,6 +31,10 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // Only for requery's sqlite-android (SQLite with FTS5, which the platform SQLite lacks).
+        maven("https://jitpack.io") {
+            content { includeGroup("com.github.requery") }
+        }
     }
 }
 
