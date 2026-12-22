@@ -6,7 +6,10 @@ plugins {
 
 android {
     namespace = "app.stash.bookmarks"
-    compileSdk = 36
+    // Compose 1.13 / material3 1.5 need the 37.1+ SDK to compile against (AAR metadata check).
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "app.stash.bookmarks"

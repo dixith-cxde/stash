@@ -58,7 +58,7 @@ class MainActivity : AppCompatActivity() {
         handleIntent(intent)
 
         setContent {
-            StashAppRoot(app = stashApp)
+            app.stash.bookmarks.ui.StashAppRoot(app = stashApp)
         }
     }
 
@@ -214,49 +214,5 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG = "MainActivity"
-    }
-}
-
-@Composable
-private fun StashAppRoot(app: StashApplication) {
-    val settings by app.settingsStore.state.collectAsState()
-    val systemDark = isSystemInDarkTheme()
-    val dark = when (settings.themeMode) {
-        ThemeMode.SYSTEM -> systemDark
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-    }
-
-    MaterialTheme(
-        colorScheme = if (dark) darkColorScheme() else lightColorScheme(),
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            NavRoot(modifier = Modifier.fillMaxSize())
-            LockScreenOverlay(
-                lockManager = app.lockManager,
-                settingsStore = app.settingsStore,
-            )
-        }
-    }
-}
-
-/**
- * Placeholder navigation root for Wave 1; Wave 2 wires StashTheme, tabs, and detail routes here.
- */
-@Composable
-fun NavRoot(modifier: Modifier = Modifier) {
-    Surface(modifier = modifier) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = "Stash",
-                style = MaterialTheme.typography.headlineMedium,
-            )
-        }
     }
 }
