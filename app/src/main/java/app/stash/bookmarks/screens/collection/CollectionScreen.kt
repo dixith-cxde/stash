@@ -134,6 +134,7 @@ private val SMART: Map<String, Scope> = mapOf(
 
 private val FILTERS = listOf(
     GroupItem(FeedFilter.ALL, "All"),
+    GroupItem(FeedFilter.FAVORITES, "Favorites"),
     GroupItem(FeedFilter.LINKS, "Links"),
     GroupItem(FeedFilter.PDFS, "PDFs"),
     GroupItem(FeedFilter.NOTES, "Notes"),

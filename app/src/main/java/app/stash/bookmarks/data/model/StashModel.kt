@@ -34,6 +34,7 @@ object StashModel {
 
     enum class FeedFilter {
         ALL,
+        FAVORITES,
         LINKS,
         PDFS,
         NOTES,
@@ -217,7 +218,10 @@ object StashModel {
         }
     }
 
-    /** Folders first (like a file manager), then bookmarks and highlights interleaved, newest first. */
+    /**
+     * Starred items first, then folders (like a file manager), then bookmarks and highlights
+     * interleaved, newest first.
+     */
     fun mergeFeed(
         items: List<BookmarkWithTags>,
         highlights: List<HighlightWithTags>,
@@ -245,6 +249,8 @@ object StashModel {
             )
         }
         out.sortByDescending { it.at }
+        // Starred items lead the feed, newest first among themselves.
+        val (starred, rest) = out.partition { it is StashFeedItem.BookmarkEntry && it.item.isFavorite }
         val folderEntries = dirs.map { dir ->
             StashFeedItem.FolderEntry(
                 key = "d:${dir.id}",
@@ -252,7 +258,7 @@ object StashModel {
                 dir = dir,
             )
         }
-        return folderEntries + out
+        return starred + folderEntries + rest
     }
 
     fun matchesFilter(f: StashFeedItem, filter: FeedFilter): Boolean {
@@ -260,12 +266,13 @@ object StashModel {
         if (f is StashFeedItem.FolderEntry) return false
         if (f is StashFeedItem.HighlightEntry) return filter == FeedFilter.QUOTES
         val b = (f as StashFeedItem.BookmarkEntry).item
+        if (filter == FeedFilter.FAVORITES) return b.isFavorite
         val k = cardKind(b)
         return when (filter) {
             FeedFilter.LINKS -> k == CardKind.LINK || k == CardKind.VIDEO
             FeedFilter.PDFS -> k == CardKind.PDF
             FeedFilter.NOTES -> k == CardKind.NOTE
-            FeedFilter.ALL, FeedFilter.QUOTES -> false
+            FeedFilter.ALL, FeedFilter.QUOTES, FeedFilter.FAVORITES -> false
         }
     }
 

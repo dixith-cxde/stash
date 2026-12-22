@@ -83,6 +83,7 @@ import kotlinx.coroutines.launch
 
 private val FILTERS = listOf(
     GroupItem(FeedFilter.ALL, "All"),
+    GroupItem(FeedFilter.FAVORITES, "Favorites"),
     GroupItem(FeedFilter.LINKS, "Links"),
     GroupItem(FeedFilter.PDFS, "PDFs"),
     GroupItem(FeedFilter.NOTES, "Notes"),
@@ -203,6 +204,8 @@ fun HomeTab() {
                             title = if (filter == FeedFilter.ALL) "Nothing saved yet" else "Nothing here yet",
                             body = if (filter == FeedFilter.ALL) {
                                 "Share a link, PDF or text to Stash from any app, or tap + to add one."
+                            } else if (filter == FeedFilter.FAVORITES) {
+                                "Star something and it shows up here, and at the top of Home."
                             } else {
                                 "Items of this type will show up here."
                             },

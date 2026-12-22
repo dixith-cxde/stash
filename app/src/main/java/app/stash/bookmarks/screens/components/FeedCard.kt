@@ -60,6 +60,9 @@ import app.stash.bookmarks.ui.shapes.MaterialShapeName
 import app.stash.bookmarks.ui.shapes.ShapeView
 import app.stash.bookmarks.ui.theme.CollectionTonesEngine
 import app.stash.bookmarks.ui.theme.Ico
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.launch
 import app.stash.bookmarks.ui.theme.IconName
 import app.stash.bookmarks.ui.theme.PaletteEngine
 import app.stash.bookmarks.ui.theme.StashMonoFontFamily
@@ -81,8 +84,33 @@ fun FeedCard(f: StashFeedItem, modifier: Modifier = Modifier) {
     var menu by rememberSaveable(f.key) { mutableStateOf(false) }
     val copy = remember(f) { FeedCopy.copyTargets(f) }
     val onLongPress = remember { { menu = true } }
-    CardFor(f, copy, onLongPress, modifier)
-    if (menu) CardMenu(copy) { menu = false }
+    val starred = (f as? StashFeedItem.BookmarkEntry)?.item
+    if (starred?.isFavorite == true) {
+        Box(modifier) {
+            CardFor(f, copy, onLongPress, Modifier)
+            StarBadge(Modifier.align(androidx.compose.ui.Alignment.TopEnd))
+        }
+    } else {
+        CardFor(f, copy, onLongPress, modifier)
+    }
+    if (menu) CardMenu(copy, starred) { menu = false }
+}
+
+/** Small filled star sitting on a starred card's top-end corner. */
+@Composable
+private fun StarBadge(modifier: Modifier = Modifier) {
+    val colors = app.stash.bookmarks.ui.theme.StashTheme.colors
+    Box(
+        modifier
+            .offset(x = 6.dp, y = (-6).dp)
+            .size(26.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(colors.tertiaryContainer)
+            .semantics { contentDescription = "Starred" },
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+    ) {
+        Ico(name = IconName.StarFill, size = 16.dp, tint = colors.onTertiaryContainer)
+    }
 }
 
 @Composable
@@ -116,10 +144,20 @@ private fun copyLabel(c: CopyTargets): String = "Copy ${(c.noun?.label ?: "Text"
 
 /** Long-press menu: copy the link and/or the text, share. */
 @Composable
-private fun CardMenu(c: CopyTargets, onDismiss: () -> Unit) {
+private fun CardMenu(c: CopyTargets, item: BookmarkWithTags?, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val actions = remember(c) {
+    val repo = app.stash.bookmarks.ui.data.LocalStash.current.repo
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val actions = remember(c, item?.isFavorite) {
         buildList {
+            if (item != null) {
+                val fav = item.isFavorite
+                add(
+                    SheetAction(if (fav) "Remove star" else "Star", if (fav) IconName.StarFill else IconName.Star) {
+                        scope.launch { repo.setFavorite(listOf(item.id), !fav) }
+                    },
+                )
+            }
             if (c.link != null) add(SheetAction("Copy link", IconName.Link) { copyOut(context, c, CopyPrimary.LINK) })
             if (c.text != null) add(SheetAction(copyLabel(c), IconName.ContentCopy) { copyOut(context, c, CopyPrimary.TEXT) })
             val message = if (c.text != null) {
