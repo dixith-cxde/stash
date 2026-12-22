@@ -100,34 +100,6 @@ private val SCOPES = listOf(
 )
 
 /**
- * Smart local search (Search tab): FTS5 plus stems, prefixes, synonyms and typo correction,
- * re-ranked by tags, collections and sites. No model and no network.
- * Port of `src/app/(tabs)/search.tsx`.
- */
-@Composable
-fun SearchTab() {
-    val colors = StashTheme.colors
-    val listState = rememberLazyListState()
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val scrollPx = { if (listState.firstVisibleItemIndex > 0) 10_000f else listState.firstVisibleItemScrollOffset.toFloat() }
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(colors.surface),
-    ) {
-        SearchContent(
-            focused = rememberTabFocused(Tab.SEARCH),
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = statusTop + 8.dp, bottom = StashLayout.navBarClearance + navBottom),
-            listState = listState,
-            nestedScrollConnection = rememberChromeNestedScroll(),
-        )
-        StatusScrim(scrollOffsetPx = scrollPx)
-    }
-}
-
-/**
  * The smart search body: the search field, scope buttons, result count, "Showing results for…"
  * correction, the ranked results (items and highlights, each with why it matched), recent
  * searches when idle and the empty states. Draws no background and no status scrim, so it can

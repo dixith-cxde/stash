@@ -37,6 +37,8 @@ fun LazyStaggeredGridScope.masonryItems(items: List<StashFeedItem>, springs: Sta
         count = items.size,
         key = { items[it].key },
         contentType = { feedContentType(items[it]) },
+        // A lone card spans both columns so it doesn't sit small beside empty space.
+        span = { if (items.size == 1) StaggeredGridItemSpan.FullLine else StaggeredGridItemSpan.SingleLane },
     ) { i ->
         val f = items[i]
         SelectKey(f.key) {

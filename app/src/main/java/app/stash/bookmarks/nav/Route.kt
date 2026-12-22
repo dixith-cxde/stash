@@ -2,12 +2,11 @@ package app.stash.bookmarks.nav
 
 import android.net.Uri
 
-/** The four bottom tabs, left to right (swipe order). */
+/** The bottom tabs, left to right. Search lives behind the Home search pill. */
 enum class Tab(val key: String) {
     HOME("index"),
     LIBRARY("library"),
-    FEEDS("feeds"),
-    SEARCH("search");
+    FEEDS("feeds");
 
     companion object {
         fun fromKey(key: String?): Tab? = entries.firstOrNull { it.key == key || it.name.equals(key, true) }
@@ -96,7 +95,8 @@ sealed interface Route {
                     else -> Folder(second)
                 }
                 "settings" -> if (second != null) SettingsSection(second) else Settings
-                "library", "feeds", "search" -> return DeepLinkTarget.TabTarget(Tab.fromKey(first)!!)
+                "search" -> Find(q("q"))
+                "library", "feeds" -> return DeepLinkTarget.TabTarget(Tab.fromKey(first)!!)
                 "dev" -> if (second == "tab") return Tab.fromKey(q("to"))?.let { DeepLinkTarget.TabTarget(it) } else null
                 else -> null
             }

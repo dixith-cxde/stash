@@ -122,7 +122,8 @@ fun CollectionCarousel(collections: List<CollectionSummary>, modifier: Modifier 
         ) {
             val density = LocalDensity.current
             val view = maxWidth
-            val large = view - SMALL - GAP
+            // A lone card (no collections yet) takes the whole width instead of leaving a gap.
+            val large = if (entries.size == 1) view else view - SMALL - GAP
             val step = large + GAP
             val stepPx = with(density) { step.toPx() }
             val largePx = with(density) { large.toPx() }

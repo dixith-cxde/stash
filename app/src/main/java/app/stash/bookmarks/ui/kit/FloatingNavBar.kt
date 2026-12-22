@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -183,14 +184,22 @@ private fun NavToggle(item: NavItem, selected: Boolean, onClick: () -> Unit) {
         ToggleButton(
             checked = true,
             onCheckedChange = { onClick() },
+            // Fully round, matching the toolbar's own pill ends.
+            shapes = androidx.compose.material3.ToggleButtonShapes(
+                shape = androidx.compose.foundation.shape.CircleShape,
+                pressedShape = androidx.compose.foundation.shape.CircleShape,
+                checkedShape = androidx.compose.foundation.shape.CircleShape,
+            ),
             colors = ToggleButtonDefaults.colors(
                 checkedContainerColor = colors.secondaryContainer,
                 checkedContentColor = colors.onSecondaryContainer,
             ),
-            modifier = Modifier.semantics {
-                this.selected = true
-                role = Role.Tab
-            },
+            modifier = Modifier
+                .height(48.dp)
+                .semantics {
+                    this.selected = true
+                    role = Role.Tab
+                },
         ) {
             Ico(name = item.selectedIcon, size = 24.dp, tint = colors.onSecondaryContainer)
             Row(Modifier.padding(start = 8.dp)) {

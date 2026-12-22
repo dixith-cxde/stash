@@ -17,14 +17,12 @@ import app.stash.bookmarks.nav.Tab
 import app.stash.bookmarks.screens.feeds.FeedsTab
 import app.stash.bookmarks.screens.home.HomeTab
 import app.stash.bookmarks.screens.library.LibraryTab
-import app.stash.bookmarks.screens.search.SearchTab
 import app.stash.bookmarks.ui.data.LocalStash
 import app.stash.bookmarks.ui.kit.FabMenuItem
 import app.stash.bookmarks.ui.kit.FloatingNavBar
 import app.stash.bookmarks.ui.kit.NavItem
 import app.stash.bookmarks.ui.kit.showSnackbar
 import app.stash.bookmarks.ui.motion.FadeThroughTabContent
-import app.stash.bookmarks.ui.motion.TabSwipeContainer
 import app.stash.bookmarks.ui.motion.rememberStashHaptics
 import app.stash.bookmarks.ui.theme.IconName
 import app.stash.bookmarks.ui.theme.StashTheme
@@ -36,10 +34,7 @@ private val NAV_ITEMS = listOf(
     NavItem(Tab.HOME.key, "Home", IconName.Home, IconName.HomeFill),
     NavItem(Tab.LIBRARY.key, "Library", IconName.CollectionsBookmark, IconName.CollectionsBookmarkFill),
     NavItem(Tab.FEEDS.key, "Feeds", IconName.RssFeed, IconName.RssFeed),
-    NavItem(Tab.SEARCH.key, "Search", IconName.Search, IconName.SearchFill),
 )
-
-private val TAB_ORDER = Tab.entries.toList()
 
 /**
  * The tab navigator (port of `src/app/(tabs)/_layout.tsx`): fade-through between tabs, swipe
@@ -83,19 +78,9 @@ fun TabsHost(modifier: Modifier = Modifier) {
     )
 
     Box(modifier.background(StashTheme.colors.surface)) {
-        TabSwipeContainer(
-            order = TAB_ORDER,
-            current = nav.tab,
-            onSelect = { nav.tab = it },
-        ) { swipeTab ->
-            if (swipeTab == nav.tab) {
-                FadeThroughTabContent(targetState = nav.tab) { tab ->
-                    holder.SaveableStateProvider(tab.key) { TabBody(tab) }
-                }
-            } else {
-                // Neighbour shown beside the one being dragged.
-                holder.SaveableStateProvider(swipeTab.key) { TabBody(swipeTab) }
-            }
+        // No swipe between tabs: sideways drags belong to the filter rows and carousels.
+        FadeThroughTabContent(targetState = nav.tab) { tab ->
+            holder.SaveableStateProvider(tab.key) { TabBody(tab) }
         }
         FloatingNavBar(
             items = NAV_ITEMS,
@@ -113,6 +98,5 @@ private fun TabBody(tab: Tab) {
         Tab.HOME -> HomeTab()
         Tab.LIBRARY -> LibraryTab()
         Tab.FEEDS -> FeedsTab()
-        Tab.SEARCH -> SearchTab()
     }
 }
