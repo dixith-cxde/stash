@@ -58,20 +58,33 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Fetch Gradle plugins and dependencies
+        # Maven Central sometimes fails a runner's download (rate limits, timeouts). Retry before
+        # the real steps, and print the underlying error if all three tries fail.
+        run: |
+          for i in 1 2 3; do
+            ./gradlew :app:dependencies --configuration debugRuntimeClasspath -q > /dev/null 2> fetch-err.txt && exit 0
+            echo "::warning::Dependency download failed (try $i of 3), retrying in $((i * 20)) s"
+            sleep $((i * 20))
+          done
+          cat fetch-err.txt
+          ./gradlew help --stacktrace --info 2>&1 | grep -iE "could not|status code|received|timed out|refused|error" | head -40
+          exit 1
+
       - name: Lint
         run: |
           set -o pipefail
-          ./gradlew :app:lintDebug 2>&1 | tee -a build-log.txt
+          ./gradlew :app:lintDebug --stacktrace 2>&1 | tee -a build-log.txt
 
       - name: Compile
         run: |
           set -o pipefail
-          ./gradlew :app:compileDebugKotlin 2>&1 | tee -a build-log.txt
+          ./gradlew :app:compileDebugKotlin --stacktrace 2>&1 | tee -a build-log.txt
 
       - name: Unit tests
         run: |
           set -o pipefail
-          ./gradlew :app:testDebugUnitTest --continue 2>&1 | tee -a build-log.txt
+          ./gradlew :app:testDebugUnitTest --continue --stacktrace 2>&1 | tee -a build-log.txt
 
       - name: Publish build log
         if: always()
@@ -114,6 +127,19 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Fetch Gradle plugins and dependencies
+        # Maven Central sometimes fails a runner's download (rate limits, timeouts). Retry before
+        # the real steps, and print the underlying error if all three tries fail.
+        run: |
+          for i in 1 2 3; do
+            ./gradlew :app:dependencies --configuration releaseRuntimeClasspath -q > /dev/null 2> fetch-err.txt && exit 0
+            echo "::warning::Dependency download failed (try $i of 3), retrying in $((i * 20)) s"
+            sleep $((i * 20))
+          done
+          cat fetch-err.txt
+          ./gradlew help --stacktrace --info 2>&1 | grep -iE "could not|status code|received|timed out|refused|error" | head -40
+          exit 1
+
       - name: Pick version
         id: version
         env:
@@ -144,7 +170,7 @@ jobs:
           ORG_GRADLE_PROJECT_STASH_UPLOAD_KEY_PASSWORD: ${{ secrets.STASH_UPLOAD_KEY_PASSWORD }}
           ORG_GRADLE_PROJECT_stashVersionName: ${{ steps.version.outputs.version }}
           ORG_GRADLE_PROJECT_stashVersionCode: ${{ steps.version.outputs.code }}
-        run: ./gradlew :app:assembleRelease
+        run: ./gradlew :app:assembleRelease --stacktrace
 
       - name: Check APK (version, signature, secrets)
         if: steps.version.outputs.skip != 'true'
