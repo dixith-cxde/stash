@@ -383,69 +383,12 @@ private val QUOTE_RE = Regex("""^\s*>\s?(.*)$""")
 private val INLINE_RE = Regex("""\*\*(.+?)\*\*|__(.+?)__|(?<![\w*])[_*](.+?)[_*](?![\w*])|`([^`]+)`|\[\[(.+?)]]|\[([^\]]+)]\([^)]*\)""")
 
 /**
- * Read-only Markdown preview for the capture note card and the writer's Preview. A compact
- * renderer for headings, lists, tasks, quotes, code fences and inline bold / italic / code /
- * links; the shared reader-grade MarkdownView lives with the note screens.
+ * Read-only Markdown preview for the capture note card, the writer's Preview and release notes:
+ * the shared [app.stash.bookmarks.screens.markdown.MarkdownView] in compact mode.
  */
 @Composable
 internal fun CaptureMarkdownPreview(markdown: String, modifier: Modifier = Modifier) {
-    val colors = StashTheme.colors
-    val blocks = remember(markdown) { previewBlocks(markdown) }
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (b in blocks) {
-            when (b) {
-                is PreviewBlock.Heading -> RichText(
-                    text = inline(b.text, colors.primary),
-                    variant = when (b.depth) {
-                        1 -> StashTypeVariant.TitleLargeEmphasized
-                        2 -> StashTypeVariant.TitleMediumEmphasized
-                        else -> StashTypeVariant.TitleSmallEmphasized
-                    },
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-                is PreviewBlock.Item -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (b.task != null) {
-                        Ico(
-                            if (b.task) IconName.CheckCircleFill else IconName.CheckCircle,
-                            size = 20.dp,
-                            tint = if (b.task) colors.primary else colors.onSurfaceVariant,
-                        )
-                    } else {
-                        StashText(text = b.marker, variant = StashTypeVariant.BodyLarge, color = colors.primary)
-                    }
-                    RichText(text = inline(b.text, colors.primary), variant = StashTypeVariant.BodyLarge)
-                }
-                is PreviewBlock.Quote -> Row(
-                    modifier = Modifier.heightIn(min = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(
-                        Modifier
-                            .padding(vertical = 2.dp)
-                            .height(24.dp)
-                            .widthIn(min = 3.dp, max = 3.dp)
-                            .background(colors.primary),
-                    )
-                    RichText(
-                        text = inline(b.text, colors.primary),
-                        variant = StashTypeVariant.BodyLarge,
-                        color = colors.onSurfaceVariant,
-                    )
-                }
-                is PreviewBlock.Code -> StashText(
-                    text = b.text,
-                    variant = StashTypeVariant.BodyMedium,
-                    style = TextStyle(fontFamily = FontFamily.Monospace),
-                    color = colors.onSurfaceVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(colors.surfaceContainerHighest, androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                        .padding(12.dp),
-                )
-                is PreviewBlock.Para -> RichText(text = inline(b.text, colors.primary), variant = StashTypeVariant.BodyLarge)
-            }
-        }
-    }
+    app.stash.bookmarks.screens.markdown.MarkdownView(markdown = markdown, modifier = modifier, compact = true)
 }
 
 /** Annotated (inline-styled) text in a Stash type variant; StashText takes plain strings only. */
