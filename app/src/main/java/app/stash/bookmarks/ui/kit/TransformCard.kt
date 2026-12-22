@@ -98,7 +98,7 @@ fun SelectOverlay(
 ) {
     val colors = StashTheme.colors
     val shape: Shape = corners?.let {
-        RoundedCornerShape(it.topStart.dp, it.topEnd.dp, it.bottomEnd.dp, it.bottomStart.dp)
+        RoundedCornerShape(it.topStart, it.topEnd, it.bottomEnd, it.bottomStart)
     } ?: RoundedCornerShape(corner)
 
     Box(
@@ -133,7 +133,7 @@ fun SelectOverlay(
         ) {
             if (selected) {
                 Ico(
-                    name = IconName.CHECK,
+                    name = IconName.Check,
                     size = 16.dp,
                     tint = colors.onPrimary,
                 )
@@ -150,9 +150,8 @@ fun SelectOverlay(
 @Composable
 fun TransformCard(
     color: Color,
-    onOpen: (origin: TransitionOrigin?) -> Unit,
+    onOpen: (originId: String) -> Unit,
     modifier: Modifier = Modifier,
-    sourceId: String,
     corner: Dp = 28.dp,
     corners: Corners4? = null,
     contentPadding: PaddingValues = PaddingValues(0.dp),
@@ -163,16 +162,16 @@ fun TransformCard(
 ) {
     val springs = rememberStashSprings()
     val effectiveCorner = corners?.let {
-        maxOf(it.topStart, it.topEnd, it.bottomEnd, it.bottomStart).dp
+        maxOf(it.topStart, it.topEnd, it.bottomEnd, it.bottomStart)
     } ?: corner
     val clipShape: Shape? = corners?.let {
-        RoundedCornerShape(it.topStart.dp, it.topEnd.dp, it.bottomEnd.dp, it.bottomStart.dp)
+        RoundedCornerShape(it.topStart, it.topEnd, it.bottomEnd, it.bottomStart)
     }
 
     val source = rememberContainerSource(
-        id = sourceId,
-        corner = effectiveCorner.value,
+        corner = effectiveCorner,
         color = color,
+        onNavigate = onOpen,
     )
 
     val selection = LocalSelectionController.current
@@ -182,7 +181,7 @@ fun TransformCard(
 
     val sinkScale by animateFloatAsState(
         targetValue = if (selecting && isSelected) 0.94f else 1f,
-        animationSpec = springs.fastSpatialFloat,
+        animationSpec = springs.fastSpatial,
         label = "selectSinkScale",
     )
 
@@ -194,7 +193,6 @@ fun TransformCard(
                 scaleY = sinkScale
             }
             .alpha(if (source.hidden) 0f else 1f)
-            .then(source.captureModifier)
             .then(
                 if (selecting) {
                     Modifier.semantics { this.selected = isSelected }
@@ -207,19 +205,19 @@ fun TransformCard(
             kind = PressMorphKind.CARD,
             corner = effectiveCorner,
             shapeOverride = clipShape,
-            onClick = {
+            onPressMeasured = { rect ->
                 if (selecting && resolvedKey != null && selection != null) {
                     selection.toggle(resolvedKey)
                 } else {
-                    onOpen(source.currentOrigin())
+                    source.openAt(rect)
                 }
             },
-            onLongClick = when {
+            onLongPress = when {
                 resolvedKey != null && selection != null -> ({ selection.toggle(resolvedKey) })
                 else -> onLongClick
             },
             accessibilityLabel = accessibilityLabel,
-            role = if (selecting) Role.Checkbox else Role.Button,
+            accessibilityRole = if (selecting) Role.Checkbox else Role.Button,
             modifier = Modifier
                 .fillMaxSize()
                 .background(color),

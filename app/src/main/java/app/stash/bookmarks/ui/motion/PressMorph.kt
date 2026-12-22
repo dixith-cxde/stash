@@ -24,7 +24,9 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.shape.RoundedCornerShape
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -155,7 +157,7 @@ fun Modifier.pressMorphGesture(
     return this
         .onGloballyPositioned { state.coords = it }
         .pointerInput(kind, springs, enabled, onPressIn, onPress, onPressMeasured, onLongPress) {
-            val pointerScope = this
+            val pointerScope = CoroutineScope(currentCoroutineContext())
             val slopPx = TAP_SLOP_DP.toPx()
             val pressInSpec = if (kind == PressMorphKind.CARD) springs.fastSpatial else springs.fastEffects
             val releaseSpec = if (kind == PressMorphKind.CARD) springs.fastSpatial else springs.fastEffects
