@@ -155,8 +155,9 @@ fun FloatingNavBar(
                 floatingActionButton = {
                     FloatingToolbarDefaults.VibrantFloatingActionButton(
                         onClick = { menuOpen = !menuOpen },
-                        containerColor = colors.primaryContainer,
-                        contentColor = colors.onPrimaryContainer,
+                        // Bright primary: the one thing on Home that should pop.
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary,
                         modifier = Modifier.semantics {
                             contentDescription = if (menuOpen) "Close" else fabLabel
                         },

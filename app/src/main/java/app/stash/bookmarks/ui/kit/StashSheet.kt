@@ -78,7 +78,7 @@ fun StashSheet(
         sheetState = sheetState,
         sheetGesturesEnabled = true,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-        containerColor = colors.surfaceContainerLow,
+        containerColor = colors.surfaceContainer,
         contentColor = colors.onSurface,
         tonalElevation = 0.dp,
         scrimColor = colors.scrim.copy(alpha = 0.45f),

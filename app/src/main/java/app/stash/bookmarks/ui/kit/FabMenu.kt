@@ -222,7 +222,7 @@ fun FabMenuItemPill(
         modifier = modifier
             .height(56.dp)
             .clip(CircleShape)
-            .background(colors.primaryContainer)
+            .background(colors.primary)
             .semantics { contentDescription = item.label },
     ) {
         Row(
@@ -232,11 +232,11 @@ fun FabMenuItemPill(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Ico(name = item.icon, size = 24.dp, tint = colors.onPrimaryContainer)
+            Ico(name = item.icon, size = 24.dp, tint = colors.onPrimary)
             StashText(
                 text = item.label,
                 variant = StashTypeVariant.TitleMediumEmphasized,
-                color = colors.onPrimaryContainer,
+                color = colors.onPrimary,
             )
             Spacer(modifier = Modifier.width(0.dp))
         }

@@ -1,5 +1,6 @@
 package app.stash.bookmarks.screens.note
 
+import app.stash.bookmarks.screens.item.ItemSeedTheme
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -119,7 +120,10 @@ internal suspend fun exportMarkdown(context: Context, title: String, md: String)
 @Composable
 fun NoteScreen(route: Route.Note, originId: String?, onDismiss: () -> Unit) {
     TransitionScreen(kind = TransitionKind.CONTAINER, onDismiss = onDismiss, originId = originId) {
-        NoteBody(route.id)
+        // Each note gets its own colors, seeded from its id so they don't change with the title.
+        ItemSeedTheme(seed = StashModel.seedFor(route.id)) {
+            NoteBody(route.id)
+        }
     }
 }
 

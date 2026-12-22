@@ -54,14 +54,14 @@ object CollectionTonesEngine {
      * Collection colors are one hue at fixed tones: dark theme container tone 30,
      * content tone 90, decoration tone 40; light theme container tone 90, content 10, accent 80.
      */
-    fun collectionTones(seed: String, dark: Boolean, minChroma: Double = 36.0): CollectionTones {
+    fun collectionTones(seed: String, dark: Boolean, minChroma: Double = 48.0): CollectionTones {
         val key = "$seed:$dark:$minChroma"
         return toneCache.getOrPut(key) {
             collectionTones(ColorUtils.argbFromHex(seed), dark, minChroma)
         }
     }
 
-    fun collectionTones(seedArgb: Int, dark: Boolean, minChroma: Double = 36.0): CollectionTones {
+    fun collectionTones(seedArgb: Int, dark: Boolean, minChroma: Double = 48.0): CollectionTones {
         val hct = Hct.fromInt(seedArgb)
         val palette = TonalPalette.fromHueAndChroma(hct.hue, max(hct.chroma, minChroma))
         val containerTone = if (dark) 30 else 90

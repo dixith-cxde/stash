@@ -92,6 +92,10 @@ import app.stash.bookmarks.ui.motion.uniformCorners
 import app.stash.bookmarks.ui.shapes.MaterialShapeName
 import app.stash.bookmarks.ui.shapes.ShapeView
 import app.stash.bookmarks.ui.theme.CollectionTonesEngine
+import app.stash.bookmarks.ui.theme.PaletteEngine
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import app.stash.bookmarks.ui.theme.Corner
 import app.stash.bookmarks.ui.theme.Ico
 import app.stash.bookmarks.ui.theme.IconName
@@ -122,12 +126,47 @@ private fun groupCorners(position: ListPosition): Corners4 = listCorners(positio
 @Composable
 fun ItemScreen(route: Route.Item, originId: String?, onDismiss: () -> Unit) {
     TransitionScreen(kind = TransitionKind.CONTAINER, onDismiss = onDismiss, originId = originId) {
-        ItemBody(route.id)
+        val b = rememberDbQuery<BookmarkWithTags?>(null, route.id) { getBookmark(route.id) }.data
+        if (b == null) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(StashTheme.colors.surface),
+            )
+            return@TransitionScreen
+        }
+        // The page takes its colors from the item: the hero's hue becomes the scheme's seed, so
+        // the star, the Play / Open FAB, the player, chips and sheets all match the hero.
+        ItemSeedTheme(seed = StashModel.hostSeed(b.url ?: b.title)) {
+            ItemBody(b)
+        }
     }
 }
 
+/** A full color scheme seeded from one item's hue, for everything inside [content]. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ItemBody(id: String) {
+fun ItemSeedTheme(seed: String, content: @Composable () -> Unit) {
+    val dark = StashTheme.isDark
+    val scheme = remember(seed, dark) {
+        runCatching { PaletteEngine.seedPalette(seed, dark).toColorScheme() }.getOrNull()
+    }
+    if (scheme == null) {
+        content()
+        return
+    }
+    MaterialExpressiveTheme(
+        colorScheme = scheme,
+        motionScheme = MaterialTheme.motionScheme,
+        shapes = MaterialTheme.shapes,
+        typography = MaterialTheme.typography,
+        content = content,
+    )
+}
+
+@Composable
+private fun ItemBody(b: BookmarkWithTags) {
+    val id = b.id
     val colors = StashTheme.colors
     val dark = StashTheme.isDark
     val context = LocalContext.current
@@ -138,24 +177,14 @@ private fun ItemBody(id: String) {
     val close = LocalTransitionClose.current
     val openItem = rememberOpenItem()
 
-    val b = rememberDbQuery<BookmarkWithTags?>(null, id) { getBookmark(id) }.data
     val hls = rememberDbQuery(emptyList<HighlightWithTags>(), id) { queryHighlights(bookmarkId = id) }.data
     var menu by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
 
-    if (b == null) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(colors.surface),
-        )
-        return
-    }
-
     val kind = StashModel.cardKind(b)
     val seed = StashModel.hostSeed(b.url ?: b.title)
-    val tone = remember(seed, dark) { CollectionTonesEngine.collectionTones(seed, dark) }
+    val tone = remember(seed, dark) { CollectionTonesEngine.collectionTones(seed, dark, minChroma = 56.0) }
     val site = b.siteName?.takeIf { it.isNotEmpty() } ?: StashModel.sourceLabel(b.bookmark)
     // Voice notes count transcript words, but "min read" means nothing for audio.
     val minutes = if (kind == CardKind.VOICE) null else StashModel.readingMinutes(b.wordCount)

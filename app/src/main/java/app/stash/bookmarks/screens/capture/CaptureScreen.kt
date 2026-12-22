@@ -148,6 +148,11 @@ fun CaptureScreen(route: Route.Capture, originId: String?, onDismiss: () -> Unit
                     haptics.cancel()
                     close()
                 },
+                onVoice = {
+                    // Voice records on its own page, into the same collection / folder.
+                    viewAfterClose = Route.VoiceRecord(folderId = form.folderId, dirId = form.dirId)
+                    close()
+                },
                 onOpenDuplicate = { id ->
                     // RN: router.replace(`/item/${id}`) from inside the sheet.
                     viewAfterClose = Route.Item(id)
@@ -195,6 +200,7 @@ private fun ColumnScope.CaptureForm(
     onCancel: () -> Unit,
     onOpenDuplicate: (String) -> Unit,
     onSave: () -> Unit,
+    onVoice: () -> Unit,
 ) {
     val colors = StashTheme.colors
     val springs = rememberStashSprings()
@@ -255,12 +261,16 @@ private fun ColumnScope.CaptureForm(
                     )
                 }
             } else {
-                SegmentedTabs(
+                SegmentedTabs<CaptureMode?>(
                     items = MODE_TABS,
                     value = form.mode,
-                    onChange = {
+                    onChange = { mode ->
                         tried = false
-                        form.mode = it
+                        if (mode == null) {
+                            onVoice()
+                        } else {
+                            form.mode = mode
+                        }
                     },
                     accessibilityLabel = "What to save",
                     trackColor = colors.surface,
@@ -359,7 +369,9 @@ private fun ColumnScope.CaptureForm(
     }
 }
 
-private val MODE_TABS = CaptureMode.entries.map { SegmentedTabItem(it, it.label) }
+/** The four capture modes, then Voice (null), which opens the recorder. */
+private val MODE_TABS: List<SegmentedTabItem<CaptureMode?>> =
+    CaptureMode.entries.map { SegmentedTabItem<CaptureMode?>(it, it.label) } + SegmentedTabItem<CaptureMode?>(null, "Voice")
 
 @Composable
 private fun SavedView(

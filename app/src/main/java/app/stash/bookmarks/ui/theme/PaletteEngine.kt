@@ -191,18 +191,21 @@ object PaletteEngine {
     /**
      * Full Material palette from a seed: TonalSpot with the 2021 spec (`contrastLevel = 0`),
      * matching `seedPalette()` in `src/theme/palette.ts`.
-     * Surfaces stay near-neutral (chroma 6), primary carries the seed (chroma 36),
-     * secondary is a muted version (chroma 16), and tertiary sits +60deg around the wheel (chroma 24).
+     * Primary carries the seed (chroma at least 56), secondary is a softer version (28), tertiary sits
+     * +60deg around the wheel (40), and surfaces carry a hint of the hue (10 / 14).
      */
     fun seedPalette(seed: String, dark: Boolean): ColorRoles {
         val key = "${seed.uppercase()}:$dark"
         return paletteCache.getOrPut(key) {
             val hct = Hct.fromInt(ColorUtils.argbFromHex(seed))
-            val p = TonalPalette.fromHueAndChroma(hct.hue, 36.0)
-            val s = TonalPalette.fromHueAndChroma(hct.hue, 16.0)
-            val t = TonalPalette.fromHueAndChroma(ColorMath.sanitizeDegreesDouble(hct.hue + 60.0), 24.0)
-            val n = TonalPalette.fromHueAndChroma(hct.hue, 6.0)
-            val nv = TonalPalette.fromHueAndChroma(hct.hue, 8.0)
+            // Vibrant-style chroma (M3 Expressive): a saturated primary, secondary and tertiary
+            // that read as colors rather than grays, and surfaces tinted with the seed's hue so
+            // sheets, cards and the toolbar belong to the same family as the buttons.
+            val p = TonalPalette.fromHueAndChroma(hct.hue, maxOf(hct.chroma, 56.0))
+            val s = TonalPalette.fromHueAndChroma(hct.hue, 28.0)
+            val t = TonalPalette.fromHueAndChroma(ColorMath.sanitizeDegreesDouble(hct.hue + 60.0), 40.0)
+            val n = TonalPalette.fromHueAndChroma(hct.hue, 10.0)
+            val nv = TonalPalette.fromHueAndChroma(hct.hue, 14.0)
             val e = TonalPalette.fromHueAndChroma(25.0, 84.0)
 
             if (dark) {

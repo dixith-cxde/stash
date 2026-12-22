@@ -89,8 +89,8 @@ fun StashFloatingToolbar(
             )
 
             if (fab != null) {
-                val fabBg = if (vibrant) colors.tertiaryContainer else colors.primaryContainer
-                val fabFg = if (vibrant) colors.onTertiaryContainer else colors.onPrimaryContainer
+                val fabBg = if (vibrant) colors.tertiary else colors.primary
+                val fabFg = if (vibrant) colors.onTertiary else colors.onPrimary
                 PressableSurface(
                     corner = Corner.large,
                     pressedCorner = Corner.medium,
