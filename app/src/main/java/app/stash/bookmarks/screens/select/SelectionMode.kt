@@ -59,7 +59,7 @@ fun SelectionMode(
     LaunchedEffect(active, chrome) {
         if (chrome == null || was[0] == active) return@LaunchedEffect
         was[0] = active
-        chrome.setHidden(active)
+        chrome.setAway(active)
     }
 
     LaunchedEffect(visibleKeys) {

@@ -27,6 +27,9 @@ sealed interface Route {
     ) : Route
 
     data class Item(val id: String) : Route
+
+    /** Voice recorder; the note lands in [folderId] / [dirId] when given. */
+    data class VoiceRecord(val folderId: String? = null, val dirId: String? = null) : Route
     data class Note(val id: String) : Route
 
     /** Note editor; id "new" creates a note (in [folderId] when given). */

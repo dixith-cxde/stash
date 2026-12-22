@@ -1,7 +1,27 @@
+import java.net.URI
+import java.security.MessageDigest
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+}
+
+// On-device speech-to-text (voice notes): sherpa-onnx with ONNX Runtime linked in. The AAR is a
+// GitHub release asset, not on Maven, so it's fetched once into app/libs (git-ignored) and
+// checked against a pinned SHA-256 before use.
+val sherpaVersion = "2.0.4"
+val sherpaSha256 = "0a8a733aeec4da28f0a22375606ee1c7d8b9c7125babd707a9a0d4e3a3975087"
+val sherpaAar: File = file("libs/sherpa-onnx-static-link-onnxruntime-$sherpaVersion.aar")
+fun sha256Of(f: File): String = MessageDigest.getInstance("SHA-256")
+    .digest(f.readBytes()).joinToString("") { "%02x".format(it) }
+if (!sherpaAar.exists() || sha256Of(sherpaAar) != sherpaSha256) {
+    sherpaAar.parentFile.mkdirs()
+    val url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$sherpaVersion/sherpa-onnx-static-link-onnxruntime-$sherpaVersion.aar"
+    val tmp = File(sherpaAar.path + ".part")
+    URI(url).toURL().openStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
+    check(sha256Of(tmp) == sherpaSha256) { "sherpa-onnx AAR checksum mismatch" }
+    tmp.renameTo(sherpaAar)
 }
 
 android {
@@ -19,6 +39,11 @@ android {
         versionName = "1.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Phones only: the speech engine's native code is ~26 MB per ABI.
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
     }
 
     buildTypes {
@@ -93,6 +118,8 @@ dependencies {
     implementation(libs.androidx.sqlite)
     implementation(libs.androidx.sqlite.framework)
     implementation(libs.requery.sqlite)
+    implementation(files(sherpaAar))
+    implementation(libs.commons.compress)
 
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.documentfile)

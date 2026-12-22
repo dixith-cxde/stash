@@ -77,6 +77,8 @@ import app.stash.bookmarks.ui.kit.StashIconButtonVariant
 import app.stash.bookmarks.ui.kit.StashInput
 import app.stash.bookmarks.ui.kit.StashSnackAction
 import app.stash.bookmarks.ui.kit.StashText
+import app.stash.bookmarks.screens.voice.VoiceSection
+import app.stash.bookmarks.screens.voice.rememberVoicePlayer
 import app.stash.bookmarks.ui.kit.StashToolbarDefaults
 import app.stash.bookmarks.ui.kit.ToolbarFab
 import app.stash.bookmarks.ui.kit.listCorners
@@ -155,7 +157,8 @@ private fun ItemBody(id: String) {
     val seed = StashModel.hostSeed(b.url ?: b.title)
     val tone = remember(seed, dark) { CollectionTonesEngine.collectionTones(seed, dark) }
     val site = b.siteName?.takeIf { it.isNotEmpty() } ?: StashModel.sourceLabel(b.bookmark)
-    val minutes = StashModel.readingMinutes(b.wordCount)
+    // Voice notes count transcript words, but "min read" means nothing for audio.
+    val minutes = if (kind == CardKind.VOICE) null else StashModel.readingMinutes(b.wordCount)
     val isFile = b.filePath != null
     val metaLine = listOfNotNull(
         StashModel.sourceLabel(b.bookmark),
@@ -170,6 +173,8 @@ private fun ItemBody(id: String) {
     val linkIcon = if (kind == CardKind.LINK) StashModel.kindIcon(b.bookmark) else null
     val action = StashModel.openAction(b.bookmark)
     val preview = hasFilePreview(kind, b)
+    val isVoice = kind == CardKind.VOICE
+    val player = rememberVoicePlayer(if (isVoice) b.filePath else null)
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -317,10 +322,12 @@ private fun ItemBody(id: String) {
                     .padding(top = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(LIST_GAP),
             ) {
-                if (preview) {
+                if (isVoice) {
+                    VoiceSection(b = b, player = player, corners = groupCorners(ListPosition.FIRST))
+                } else if (preview) {
                     FilePreview(b = b, kind = kind, onOpen = { openItem(b) }, corners = groupCorners(ListPosition.FIRST))
                 }
-                OrganizeSection(b, groupCorners(if (preview) ListPosition.MIDDLE else ListPosition.FIRST))
+                OrganizeSection(b, groupCorners(if (preview || isVoice) ListPosition.MIDDLE else ListPosition.FIRST))
                 androidx.compose.runtime.key(b.id) {
                     NoteField(id = b.id, initial = b.note.orEmpty(), corners = groupCorners(ListPosition.LAST), repo = repo)
                 }
@@ -398,11 +405,19 @@ private fun ItemBody(id: String) {
 
         StashFloatingToolbar(
             modifier = Modifier.align(Alignment.BottomCenter),
-            fab = ToolbarFab(
-                label = action.label,
-                icon = IconName.fromWire(action.icon) ?: IconName.OpenInNew,
-                onPress = { openItem(b) },
-            ),
+            fab = if (isVoice) {
+                ToolbarFab(
+                    label = if (player.playing) "Pause" else "Play",
+                    icon = if (player.playing) IconName.Pause else IconName.PlayArrowFill,
+                    onPress = { player.toggle() },
+                )
+            } else {
+                ToolbarFab(
+                    label = action.label,
+                    icon = IconName.fromWire(action.icon) ?: IconName.OpenInNew,
+                    onPress = { openItem(b) },
+                )
+            },
         ) {
             StashIconButton(
                 icon = IconName.Star,

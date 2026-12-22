@@ -18,6 +18,7 @@ import app.stash.bookmarks.screens.note.NoteScreen
 import app.stash.bookmarks.screens.pdf.PdfScreen
 import app.stash.bookmarks.screens.settings.SettingsScreen
 import app.stash.bookmarks.screens.settings.SettingsSectionScreen
+import app.stash.bookmarks.screens.voice.VoiceRecordScreen
 import app.stash.bookmarks.screens.welcome.WelcomeScreen
 
 /**
@@ -31,6 +32,7 @@ fun RouteContent(entry: StackEntry, onDismiss: () -> Unit) {
     when (val r = entry.route) {
         is Route.Capture -> CaptureScreen(r, o, onDismiss)
         is Route.Item -> ItemScreen(r, o, onDismiss)
+        is Route.VoiceRecord -> VoiceRecordScreen(r, o, onDismiss)
         is Route.Note -> NoteScreen(r, o, onDismiss)
         is Route.NoteEdit -> NoteEditScreen(r, o, onDismiss)
         is Route.Highlight -> HighlightScreen(r, o, onDismiss)

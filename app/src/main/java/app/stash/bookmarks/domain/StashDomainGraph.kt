@@ -5,6 +5,7 @@ import app.stash.bookmarks.data.StashDataGraph
 import app.stash.bookmarks.domain.capture.SaveEngine
 import app.stash.bookmarks.domain.feeds.FeedSyncEngine
 import app.stash.bookmarks.domain.preview.PreviewEngine
+import app.stash.bookmarks.domain.voice.VoiceNotes
 
 /**
  * Process-wide singleton holder for Stash's domain engines (preview queue, capture save, feed sync).
@@ -23,6 +24,11 @@ class StashDomainGraph private constructor(context: Context) {
     val feedSyncEngine: FeedSyncEngine = FeedSyncEngine(
         repo = data.repository,
         previewEngine = previewEngine,
+    )
+    val voiceNotes: VoiceNotes = VoiceNotes(
+        context = context,
+        repo = data.repository,
+        files = data.fileStorage,
     )
 
     companion object {

@@ -69,6 +69,7 @@ fun TabsHost(modifier: Modifier = Modifier) {
     val fabItems = listOf(
         FabMenuItem("Link", IconName.AddLink) { nav.push(Route.Capture(mode = "link")) },
         FabMenuItem("Note", IconName.NoteAdd) { nav.push(Route.Capture(mode = "note")) },
+        FabMenuItem("Voice note", IconName.Mic) { nav.push(Route.VoiceRecord()) },
         FabMenuItem("File or PDF", IconName.UploadFile) { nav.push(Route.Capture(mode = "file")) },
         FabMenuItem("Images", IconName.AddPhotoAlternate) {
             pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))

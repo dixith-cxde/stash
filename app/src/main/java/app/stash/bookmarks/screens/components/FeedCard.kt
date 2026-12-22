@@ -127,6 +127,7 @@ private fun CardFor(f: StashFeedItem, copy: CopyTargets, onLongPress: () -> Unit
                 StashModel.CardKind.FILE -> FileCard(b, onLongPress, modifier)
                 StashModel.CardKind.MARKDOWN, StashModel.CardKind.TEXTFILE -> TextFileCard(b, copy, onLongPress, modifier)
                 StashModel.CardKind.LINK -> LinkCard(b, copy, onLongPress, modifier)
+                StashModel.CardKind.VOICE -> VoiceCard(b, onLongPress, modifier)
             }
         }
         is StashFeedItem.FolderEntry -> FolderCard(f.dir, modifier)
@@ -642,6 +643,78 @@ private fun QuoteCard(h: HighlightWithTags, copy: CopyTargets, onLongPress: () -
                     .padding(top = 10.dp)
                     .alpha(0.8f),
             )
+        }
+    }
+}
+
+/** Voice note: tertiary tone, a static waveform, the length, and the transcript's first lines. */
+@Composable
+private fun VoiceCard(b: BookmarkWithTags, onLongPress: () -> Unit, modifier: Modifier) {
+    val colors = StashTheme.colors
+    val nav = LocalNavigator.current
+    val peaks = app.stash.bookmarks.screens.voice.rememberPeaks(b.filePath, bars = 24)
+    val transcript = b.content.orEmpty()
+    val status = when {
+        transcript.isNotEmpty() -> null
+        b.fetchStatus == app.stash.bookmarks.data.model.FetchStatus.PENDING -> "Transcribing…"
+        b.fetchStatus == app.stash.bookmarks.data.model.FetchStatus.DONE -> "No speech found"
+        else -> null
+    }
+    TransformCard(
+        color = colors.tertiaryContainer,
+        onOpen = { origin -> nav.push(Route.Item(b.id), origin) },
+        modifier = modifier.fillMaxWidth(),
+        corner = R,
+        contentPadding = PaddingValues(16.dp),
+        accessibilityLabel = "Voice note: ${b.title.ifEmpty { "untitled" }}",
+        onLongClick = onLongPress,
+    ) {
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                StashText(
+                    text = "Voice \u00B7 ${app.stash.bookmarks.screens.voice.formatClock((b.durationSec ?: 0) * 1000L)}",
+                    variant = StashTypeVariant.TitleSmallEmphasized,
+                    color = colors.onTertiaryContainer,
+                    style = TextStyle(letterSpacing = 0.6.sp),
+                )
+                Ico(IconName.Mic, size = 20.dp, tint = colors.onTertiaryContainer)
+            }
+            if (b.title.isNotEmpty()) {
+                StashText(
+                    text = b.title,
+                    variant = StashTypeVariant.TitleMediumEmphasized,
+                    color = colors.onTertiaryContainer,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+            app.stash.bookmarks.screens.voice.Waveform(
+                peaks = peaks,
+                progress = 0f,
+                rest = colors.onTertiaryContainer.copy(alpha = 0.45f),
+                modifier = Modifier
+                    .padding(top = 10.dp)
+                    .fillMaxWidth()
+                    .height(28.dp),
+            )
+            val line = transcript.ifEmpty { status.orEmpty() }
+            if (line.isNotEmpty()) {
+                StashText(
+                    text = line,
+                    variant = StashTypeVariant.BodyMedium,
+                    color = colors.onTertiaryContainer,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .padding(top = 10.dp)
+                        .alpha(if (transcript.isEmpty()) 0.7f else 0.9f),
+                )
+            }
         }
     }
 }

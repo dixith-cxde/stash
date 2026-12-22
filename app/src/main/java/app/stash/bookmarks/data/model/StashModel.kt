@@ -25,6 +25,7 @@ object StashModel {
         FILE,
         MARKDOWN,
         TEXTFILE,
+        VOICE,
     }
 
     data class OpenAction(
@@ -121,6 +122,7 @@ object StashModel {
         if (type == BookmarkType.LINK) {
             return if (url != null && youtubeId(url) != null) CardKind.VIDEO else CardKind.LINK
         }
+        if (type == BookmarkType.FILE && mimeType?.startsWith("audio/") == true) return CardKind.VOICE
         if (type == BookmarkType.FILE || (type == BookmarkType.TEXT && filePath != null)) {
             val t = FileKinds.textFileKind(FileLike(mimeType = mimeType, filePath = filePath, title = title))
             if (t == TextFileKind.MARKDOWN) return CardKind.MARKDOWN
@@ -167,6 +169,7 @@ object StashModel {
             CardKind.MARKDOWN -> OpenAction("Read", "menuBook")
             CardKind.TEXTFILE -> OpenAction("Open file", "description")
             CardKind.FILE -> OpenAction("Open with app", "openInNew")
+            CardKind.VOICE -> OpenAction("Play", "playArrowFill")
             CardKind.LINK -> when (linkKind(b.url)) {
                 is LinkKindInfo.App -> OpenAction("Get app", "apps")
                 is LinkKindInfo.Repo -> OpenAction("Open repo", "code")
@@ -198,6 +201,7 @@ object StashModel {
             }
         }
         if (k == CardKind.MARKDOWN) return "markdown"
+        if (k == CardKind.VOICE) return "mic"
         if (k == CardKind.TEXTFILE) {
             val label = FileKinds.fileLabel(FileLike(mimeType = mimeType, filePath = filePath, title = title))
             if (label == ".csv" || label == ".tsv") return "tableChart"
@@ -271,7 +275,7 @@ object StashModel {
         return when (filter) {
             FeedFilter.LINKS -> k == CardKind.LINK || k == CardKind.VIDEO
             FeedFilter.PDFS -> k == CardKind.PDF
-            FeedFilter.NOTES -> k == CardKind.NOTE
+            FeedFilter.NOTES -> k == CardKind.NOTE || k == CardKind.VOICE
             FeedFilter.ALL, FeedFilter.QUOTES, FeedFilter.FAVORITES -> false
         }
     }
@@ -289,6 +293,7 @@ object StashModel {
                 100 + min(3, tasks) * 24 + 30
             }
             CardKind.IMAGE -> 160 + 70
+            CardKind.VOICE -> 120 + min(3, (f.item.content?.length ?: 0) / 32 + 1) * 22
             CardKind.MARKDOWN, CardKind.TEXTFILE -> 74 + 4 * 18 + 40
             else -> 132 + 110 + (if (kindLabel(f.item) != null) 24 else 0)
         }
@@ -341,6 +346,7 @@ object StashModel {
             return FileKinds.fileLabel(FileLike(mimeType = b.mimeType, filePath = b.filePath, title = b.title))
         }
         if (b.type == BookmarkType.TEXT) return "Note"
+        if (k == CardKind.VOICE) return "Voice note"
         return b.sourceApp ?: FileKinds.fileLabel(FileLike(mimeType = b.mimeType, filePath = b.filePath, title = b.title))
     }
 

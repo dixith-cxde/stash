@@ -130,6 +130,11 @@ suspend fun openItem(
         nav.push(Route.Image(item.id))
         return
     }
+    if (StashModel.cardKind(item) == StashModel.CardKind.VOICE) {
+        // Voice notes play on their item page, beside the transcript.
+        nav.push(Route.Item(item.id))
+        return
+    }
     if (item.filePath != null && StashModel.isTextFileKind(StashModel.cardKind(item))) {
         nav.push(Route.File(item.id))
         return

@@ -12,3 +12,6 @@
 -keepclasseswithmembers class * {
     kotlinx.serialization.KSerializer serializer(...);
 }
+
+# sherpa-onnx: the JNI layer reads these Kotlin config classes by field name.
+-keep class com.k2fsa.sherpa.onnx.** { *; }

@@ -132,6 +132,23 @@ class StashRepository(
         attachTags(db, listOf(row)).firstOrNull()
     }
 
+    /** File URIs of every voice note. */
+    suspend fun voiceNoteFilePaths(): List<String> = database.read { db ->
+        database.queryList(
+            db,
+            "SELECT file_path FROM bookmarks WHERE mime_type LIKE 'audio/%' AND file_path IS NOT NULL",
+        ) { it.getString(0) }
+    }
+
+    /** Ids of voice notes that have no transcript yet (idle or interrupted), oldest first. */
+    suspend fun voiceNotesWithoutTranscript(): List<String> = database.read { db ->
+        database.queryList(
+            db,
+            "SELECT id FROM bookmarks WHERE type = 'file' AND mime_type LIKE 'audio/%' " +
+                "AND fetch_status IN ('idle', 'pending') ORDER BY created_at",
+        ) { it.getString(0) }
+    }
+
     fun observeBookmark(id: String): Flow<BookmarkWithTags?> =
         invalidationBus.observe { getBookmark(id) }
 

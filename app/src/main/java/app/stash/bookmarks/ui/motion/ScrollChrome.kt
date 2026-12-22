@@ -51,6 +51,17 @@ class ChromeHiddenController(
         if (isHidden) hide() else show()
     }
 
+    /**
+     * `1f` = the whole bar is out of the way (selection mode shows its own bar there).
+     * Scrolling only collapses the toolbar to its FAB; this moves both off-screen.
+     */
+    val away = Animatable(0f)
+
+    fun setAway(isAway: Boolean) {
+        val target = if (isAway) 1f else 0f
+        if (away.targetValue != target) scope.launch { away.animateTo(target, effectsSpec) }
+    }
+
     fun onScroll(scrollYPx: Float, dyPx: Float, thresholdPx: Float, topZonePx: Float) {
         travelPx = if (sign(dyPx) == sign(travelPx)) travelPx + dyPx else dyPx
         val target = when {

@@ -230,10 +230,13 @@ fun TransformCard(
         }
 
         if (selecting) {
+            // matchParentSize: in a lazy grid the height is unbounded, so fillMaxSize would
+            // shrink the ring to the badge's height.
             SelectOverlay(
                 selected = isSelected,
                 corner = effectiveCorner,
                 corners = corners,
+                modifier = Modifier.matchParentSize(),
             )
         }
     }

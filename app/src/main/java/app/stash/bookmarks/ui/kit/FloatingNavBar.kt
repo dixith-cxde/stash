@@ -77,6 +77,7 @@ fun FloatingNavBar(
     val colors = StashTheme.colors
     val springs = rememberStashSprings()
     val chromeHidden = LocalChromeHidden.current?.hidden?.value ?: 0f
+    val away = LocalChromeHidden.current?.away?.value ?: 0f
     var menuOpen by remember { mutableStateOf(false) }
 
     BackHandler(enabled = menuOpen) { menuOpen = false }
@@ -110,7 +111,11 @@ fun FloatingNavBar(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = StashLayout.navBarBottom),
+                .padding(bottom = StashLayout.navBarBottom)
+                .graphicsLayer {
+                    translationY = away * 160.dp.toPx()
+                    alpha = 1f - away
+                },
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
