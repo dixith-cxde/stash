@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -63,6 +62,9 @@ fun StashSheet(
         }
     }
 
+    // The height cap goes on the content, never on the sheet's own modifier: M3 places the
+    // sheet at the bottom of the constraints it is given, so capping the sheet itself left a
+    // gap under it (bigger the shorter the sheet).
     val heightModifier = if (fill) {
         Modifier.fillMaxHeight(0.95f)
     } else {
@@ -72,10 +74,7 @@ fun StashSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         // Keep the sheet's top clear of the status bar in the edge-to-edge window.
-        modifier = modifier
-            .statusBarsPadding()
-            .then(heightModifier)
-            .semantics { contentDescription = accessibilityLabel },
+        modifier = modifier.semantics { contentDescription = accessibilityLabel },
         sheetState = sheetState,
         sheetGesturesEnabled = true,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
@@ -104,6 +103,7 @@ fun StashSheet(
     ) {
         Column(
             modifier = Modifier
+                .then(heightModifier)
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .navigationBarsPadding()

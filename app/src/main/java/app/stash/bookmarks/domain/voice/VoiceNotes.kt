@@ -78,6 +78,7 @@ class VoiceNotes(
 
     /** Saves a finished recording and queues its transcript. Returns the bookmark id. */
     suspend fun save(file: File, durationMs: Long, title: String, folderId: String? = null, dirId: String? = null): String {
+        runCatching { Wav.normalize(file) }
         val ready = model.isReady()
         val id = repo.createBookmark(
             NewBookmarkInput(
@@ -104,10 +105,16 @@ class VoiceNotes(
         }
     }
 
-    /** Transcribe (again) one note, e.g. after a failure. */
+    /**
+     * Transcribe (again) one note, e.g. after a failure or a better model. Without the model the
+     * note goes back to waiting (idle), which shows the download prompt; it runs once it's here.
+     */
     fun retranscribe(id: String) {
         scope.launch {
-            if (!model.isReady()) return@launch
+            if (!model.isReady()) {
+                repo.updateBookmark(id, BookmarkPatch(fetchStatus = FetchStatus.IDLE))
+                return@launch
+            }
             repo.updateBookmark(id, BookmarkPatch(fetchStatus = FetchStatus.PENDING))
             enqueue(id)
         }
@@ -142,8 +149,13 @@ class VoiceNotes(
         repo.updateBookmark(
             id,
             BookmarkPatch(
-                // An untitled note takes its first words as a title.
-                title = if (b.title.isBlank() && text.isNotEmpty()) titleFrom(text) else null,
+                // An untitled note takes its first words as a title; a title that came from the
+                // old transcript follows the new one.
+                title = if (text.isNotEmpty() && (b.title.isBlank() || b.title == titleFrom(b.content.orEmpty()))) {
+                    titleFrom(text)
+                } else {
+                    null
+                },
                 content = Patch.Set(text),
                 wordCount = Patch.Set(words),
                 fetchStatus = FetchStatus.DONE,

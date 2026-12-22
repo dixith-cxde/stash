@@ -92,6 +92,32 @@ internal object Wav {
         return out
     }
 
+    /**
+     * Boosts a quiet recording in place: peak to about -3 dBFS, at most [maxGain]x. Phone mics in
+     * voice-recognition mode record low (peaks near -23 dBFS on a vivo), which hurts playback
+     * and the speech model alike.
+     */
+    fun normalize(file: File, maxGain: Float = 20f) {
+        val total = ((file.length() - HEADER) / 2).toInt()
+        if (total <= 0) return
+        RandomAccessFile(file, "rw").use { raf ->
+            val bytes = ByteArray(total * 2)
+            raf.seek(HEADER.toLong())
+            raf.readFully(bytes)
+            val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+            var peak = 1
+            for (i in 0 until total) peak = maxOf(peak, kotlin.math.abs(bb.getShort(i * 2).toInt()))
+            val gain = minOf(0.7f * 32767f / peak, maxGain)
+            if (gain <= 1.05f) return
+            for (i in 0 until total) {
+                val v = (bb.getShort(i * 2) * gain).toInt().coerceIn(-32768, 32767)
+                bb.putShort(i * 2, v.toShort())
+            }
+            raf.seek(HEADER.toLong())
+            raf.write(bytes)
+        }
+    }
+
     /** Reads a 16-bit mono WAV as floats in [-1, 1]. Returns the samples and their rate. */
     fun read(file: File): Pair<FloatArray, Int> {
         val bytes = file.readBytes()

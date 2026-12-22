@@ -270,6 +270,14 @@ private fun TranscriptBlock(b: BookmarkWithTags, onCopy: (String) -> Unit) {
             color = colors.primary,
             modifier = Modifier.weight(1f),
         )
+        if (b.fetchStatus == FetchStatus.DONE || b.fetchStatus == FetchStatus.FAILED) {
+            StashIconButton(
+                icon = IconName.Refresh,
+                accessibilityLabel = "Transcribe again",
+                size = 40.dp,
+                onClick = { voice.retranscribe(b.id) },
+            )
+        }
         if (b.fetchStatus == FetchStatus.DONE && transcript.isNotEmpty()) {
             StashIconButton(
                 icon = IconName.ContentCopy,

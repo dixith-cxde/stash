@@ -15,8 +15,9 @@ import java.security.MessageDigest
 import kotlin.coroutines.coroutineContext
 
 /**
- * The on-device speech model (Moonshine tiny, English, int8): downloaded once on first use,
- * checked against a pinned SHA-256, unpacked into no-backup storage (~44 MB), then used offline.
+ * The on-device speech model (Moonshine base, English, int8): downloaded once on first use,
+ * checked against a pinned SHA-256, unpacked into no-backup storage (~135 MB), then used offline.
+ * Base, not tiny: on real phone recordings tiny got short phrases wrong ("What is" → "Waters").
  */
 class SpeechModel(context: Context) {
     sealed interface State {
@@ -27,6 +28,11 @@ class SpeechModel(context: Context) {
     }
 
     val dir: File = File(context.noBackupFilesDir, "models/$NAME")
+
+    init {
+        // The earlier, less accurate model.
+        File(context.noBackupFilesDir, "models/moonshine-tiny-en").deleteRecursively()
+    }
     private val cacheDir: File = context.cacheDir
 
     private val _state = MutableStateFlow<State>(if (isReady()) State.Ready else State.Missing)
@@ -119,15 +125,15 @@ class SpeechModel(context: Context) {
     }
 
     companion object {
-        const val NAME = "moonshine-tiny-en"
+        const val NAME = "moonshine-base-en"
         private const val URL =
             "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/" +
-                "sherpa-onnx-moonshine-tiny-en-quantized-2026-02-27.tar.bz2"
-        private const val SHA256 = "9ec31b342d8fa3240c3b81b8f82e1cf7e3ac467c93ca5a999b741d5887164f8d"
-        private const val APPROX_BYTES = 29_900_000L
+                "sherpa-onnx-moonshine-base-en-quantized-2026-02-27.tar.bz2"
+        private const val SHA256 = "43232c1d13013d37317163baec3135bd771a186a4356f28c889bab453bb0e891"
+        private const val APPROX_BYTES = 111_266_225L
         private val FILES = setOf("encoder_model.ort", "decoder_model_merged.ort", "tokens.txt")
 
         /** Shown before the download, so people know what they're agreeing to. */
-        const val SIZE_LABEL = "30 MB"
+        const val SIZE_LABEL = "110 MB"
     }
 }

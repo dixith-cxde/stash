@@ -107,6 +107,37 @@ fun FloatingNavBar(
             )
         }
 
+        // Add menu: right-aligned with the screen's edge (like the native FAB menu), stacked
+        // above the toolbar with tight 4dp gaps.
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 16.dp, bottom = StashLayout.navBarBottom + 64.dp + 12.dp),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            fabItems.forEachIndexed { i, item ->
+                val fromEnd = fabItems.size - 1 - i
+                AnimatedVisibility(
+                    visible = menuOpen,
+                    enter = fadeIn(springs.fastEffects) +
+                        slideInVertically(springs.fastSpatialSpec()) { it / 2 * (fromEnd + 1) } +
+                        scaleIn(springs.fastSpatial, initialScale = 0.8f),
+                    exit = fadeOut(springs.fastEffects) + scaleOut(springs.fastSpatial, targetScale = 0.8f) +
+                        slideOutVertically(springs.fastSpatialSpec()) { it / 2 * (fromEnd + 1) },
+                ) {
+                    FabMenuItemPill(
+                        item = item,
+                        onClick = {
+                            menuOpen = false
+                            item.onPress()
+                        },
+                    )
+                }
+            }
+        }
+
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -119,32 +150,6 @@ fun FloatingNavBar(
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Add menu, stacked above the FAB.
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                fabItems.forEachIndexed { i, item ->
-                    val fromEnd = fabItems.size - 1 - i
-                    AnimatedVisibility(
-                        visible = menuOpen,
-                        enter = fadeIn(springs.fastEffects) +
-                            slideInVertically(springs.fastSpatialSpec()) { it / 2 * (fromEnd + 1) } +
-                            scaleIn(springs.fastSpatial, initialScale = 0.8f),
-                        exit = fadeOut(springs.fastEffects) + scaleOut(springs.fastSpatial, targetScale = 0.8f) +
-                            slideOutVertically(springs.fastSpatialSpec()) { it / 2 * (fromEnd + 1) },
-                    ) {
-                        FabMenuItemPill(
-                            item = item,
-                            onClick = {
-                                menuOpen = false
-                                item.onPress()
-                            },
-                        )
-                    }
-                }
-            }
-
             HorizontalFloatingToolbar(
                 expanded = chromeHidden < 0.5f || menuOpen,
                 floatingActionButton = {

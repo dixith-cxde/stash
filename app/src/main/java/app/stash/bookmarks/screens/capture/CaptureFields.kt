@@ -827,11 +827,13 @@ internal fun CollectionRow(folderId: String?, setFolderId: (String?) -> Unit, on
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             StashText(text = "Collection", variant = StashTypeVariant.TitleSmallEmphasized, color = colors.primary)
-            Row {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                // A real button (tonal, with +), so it doesn't read as a second heading.
                 StashButton(
                     onClick = { naming = !naming },
                     label = if (naming) "Cancel" else "New",
-                    variant = StashButtonVariant.TEXT,
+                    icon = if (naming) null else IconName.Add,
+                    variant = if (naming) StashButtonVariant.TEXT else StashButtonVariant.TONAL,
                     size = ButtonSizeName.XS,
                 )
                 if (collections.size > 2 && !naming) {

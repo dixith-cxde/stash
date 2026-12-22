@@ -23,6 +23,7 @@ class Transcriber(private val model: SpeechModel) {
     suspend fun transcribe(samples: FloatArray, sampleRate: Int): String = lock.withLock {
         withContext(Dispatchers.Default) {
             val r = recognizer ?: create().also { recognizer = it }
+            boost(samples)
             segments(samples, sampleRate).mapNotNull { (from, to) ->
                 val stream = r.createStream()
                 try {
@@ -91,6 +92,14 @@ class Transcriber(private val model: SpeechModel) {
             }
             if (samples.size - start > rate / 4) out += start to samples.size
             return out
+        }
+
+        /** Peak-normalises [x] in place to about -3 dBFS, at most 20x. */
+        internal fun boost(x: FloatArray) {
+            var peak = 1e-4f
+            for (v in x) peak = maxOf(peak, kotlin.math.abs(v))
+            val gain = minOf(0.7f / peak, 20f)
+            if (gain > 1.05f) for (i in x.indices) x[i] = (x[i] * gain).coerceIn(-1f, 1f)
         }
 
         /** Root-mean-square level of a block, 0..1, for the recording meter. */
