@@ -1,9 +1,12 @@
-# Builds, signs and publishes the Android release APK on every push to main.
+# The one Android pipeline: runs only on pushes to main (and by hand).
+#
+#   check    Android lint, Kotlin compile, unit tests. A failure stops here: nothing is built.
+#   release  Builds the Kotlin app's release APK, signs it with the Stash key, checks it and
+#            publishes it as a GitHub Release (Settings → Check for updates picks it up).
 #
 # Version: next minor after the newest vX.Y.Z tag (1.4.0 → 1.5.0). Put [major] in a commit
-# message (or run this workflow by hand with bump = major) for X+1.0.0; a higher version set
-# in app.json (`npm run version:bump -- major`) is used as is. [skip release] skips a push.
-# See scripts/release-version.js.
+# message (or run this workflow by hand with bump = major) for X+1.0.0. [skip release] in a
+# commit message runs the checks but skips the release. See scripts/release-version.js.
 #
 # Needs these repository secrets (Settings → Secrets and variables → Actions):
 #   STASH_KEYSTORE_BASE64        base64 of ~/.android/stash-release.jks
@@ -27,11 +30,13 @@ on:
         options: [minor, major]
         default: minor
 
-# One release at a time, in push order; a newer push never cancels a build half-way.
+# One run at a time, in push order; a newer push never cancels a build half-way.
 concurrency:
   group: release
   cancel-in-progress: false
 
+# contents: write publishes the release, and lets the check job push its log to the ci-logs
+# branch (readable with plain git; job logs need a signed-in GitHub account).
 permissions:
   contents: write
 
@@ -40,19 +45,11 @@ env:
   RELEASE_CERT_SHA256: e485397aaca0e5caf8e41634e134a15b1450f9b6096eaffd41ea72c0a0b77a53
 
 jobs:
-  release:
+  check:
     runs-on: ubuntu-latest
-    # A cold build (no Gradle/CMake cache yet) of two ABIs on a 4-core runner takes a long time.
-    timeout-minutes: 150
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0 # tags + history for the version and the release notes
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .node-version
-          cache: npm
 
       - uses: actions/setup-java@v4
         with:
@@ -61,8 +58,61 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Install
-        run: npm ci
+      - name: Lint
+        run: |
+          set -o pipefail
+          ./gradlew :app:lintDebug 2>&1 | tee -a build-log.txt
+
+      - name: Compile
+        run: |
+          set -o pipefail
+          ./gradlew :app:compileDebugKotlin 2>&1 | tee -a build-log.txt
+
+      - name: Unit tests
+        run: |
+          set -o pipefail
+          ./gradlew :app:testDebugUnitTest --continue 2>&1 | tee -a build-log.txt
+
+      - name: Publish build log
+        if: always()
+        run: |
+          mkdir -p /tmp/ci-log && cd /tmp/ci-log
+          git init -q -b ci-logs
+          grep -E '^e: |FAILED|error:|Error:|What went wrong|tests completed|BUILD |Lint found' "$GITHUB_WORKSPACE/build-log.txt" > errors.txt || true
+          tail -n 400 "$GITHUB_WORKSPACE/build-log.txt" > tail.txt || true
+          echo "${{ github.sha }} ${{ job.status }}" > run.txt
+          git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "log ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-logs
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: check-reports
+          path: |
+            app/build/reports/lint-results-debug.html
+            app/build/reports/tests/
+          if-no-files-found: ignore
+
+  release:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # tags + history for the version and the release notes
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
 
       - name: Pick version
         id: version
@@ -70,13 +120,6 @@ jobs:
           COMMIT_MESSAGES: ${{ toJSON(github.event.commits.*.message) }}
           BUMP: ${{ inputs.bump || 'minor' }}
         run: node scripts/release-version.js | tee -a "$GITHUB_OUTPUT"
-
-      - name: Typecheck, lint, test
-        if: steps.version.outputs.skip != 'true'
-        run: |
-          npx tsc --noEmit
-          npx expo lint
-          npx jest --ci
 
       - name: Signing key
         if: steps.version.outputs.skip != 'true'
@@ -86,29 +129,22 @@ jobs:
           KEY_ALIAS: ${{ secrets.STASH_UPLOAD_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.STASH_UPLOAD_KEY_PASSWORD }}
         run: |
-          # Without the key Gradle would quietly sign with the debug key: refuse instead.
+          # Without the key the release would be unsigned: refuse instead.
           for v in KEYSTORE STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
             [ -n "${!v}" ] || { echo "::error::Missing release signing secret ($v)"; exit 1; }
           done
           echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/stash-release.jks"
 
-      - name: Prebuild
-        if: steps.version.outputs.skip != 'true'
-        run: CI=1 npx expo prebuild -p android --no-install --clean
-
       - name: Build release APK
         if: steps.version.outputs.skip != 'true'
-        working-directory: android
         env:
           ORG_GRADLE_PROJECT_STASH_UPLOAD_STORE_FILE: ${{ runner.temp }}/stash-release.jks
           ORG_GRADLE_PROJECT_STASH_UPLOAD_STORE_PASSWORD: ${{ secrets.STASH_UPLOAD_STORE_PASSWORD }}
           ORG_GRADLE_PROJECT_STASH_UPLOAD_KEY_ALIAS: ${{ secrets.STASH_UPLOAD_KEY_ALIAS }}
           ORG_GRADLE_PROJECT_STASH_UPLOAD_KEY_PASSWORD: ${{ secrets.STASH_UPLOAD_KEY_PASSWORD }}
-        # The runner has 16 GB: give Gradle more than the project's 2 GB (R8 + Kotlin + CMake).
-        run: >-
-          ./gradlew assembleRelease --no-daemon --build-cache
-          -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
-          "-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError"
+          ORG_GRADLE_PROJECT_stashVersionName: ${{ steps.version.outputs.version }}
+          ORG_GRADLE_PROJECT_stashVersionCode: ${{ steps.version.outputs.code }}
+        run: ./gradlew :app:assembleRelease
 
       - name: Check APK (version, signature, secrets)
         if: steps.version.outputs.skip != 'true'
@@ -118,7 +154,7 @@ jobs:
           STORE_PASSWORD: ${{ secrets.STASH_UPLOAD_STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.STASH_UPLOAD_KEY_PASSWORD }}
         run: |
-          apk=android/app/build/outputs/apk/release/app-release.apk
+          apk=app/build/outputs/apk/release/app-release.apk
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$tools/aapt2" dump badging "$apk" | grep -q "versionCode='$CODE' versionName='$VERSION'" \
             || { echo "::error::APK is not $VERSION ($CODE)"; exit 1; }

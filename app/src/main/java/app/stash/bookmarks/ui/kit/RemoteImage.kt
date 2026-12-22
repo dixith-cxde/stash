@@ -1,5 +1,6 @@
 package app.stash.bookmarks.ui.kit
 
+import androidx.compose.runtime.LaunchedEffect
 import android.graphics.Bitmap
 import android.util.LruCache
 import androidx.compose.animation.core.animateFloatAsState
@@ -67,7 +68,8 @@ fun RemoteImage(
     )
     val b = bitmap
     if (b != null) {
-        onLoaded?.let { cb -> remember(b) { cb(b.width, b.height) } }
+        // Report the size once per bitmap, as an effect rather than a remembered Unit.
+        LaunchedEffect(b) { onLoaded?.invoke(b.width, b.height) }
         Image(
             bitmap = b,
             contentDescription = contentDescription,

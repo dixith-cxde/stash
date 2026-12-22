@@ -35,14 +35,27 @@ android {
         applicationId = "app.stash.bookmarks"
         minSdk = 26
         targetSdk = 36
-        versionCode = 17
-        versionName = "1.3.0"
+        // CI passes the release version (scripts/release-version.js: next tag, code = M*1e6+m*1e3+p).
+        versionCode = (findProperty("stashVersionCode") as String?)?.toInt() ?: 17
+        versionName = (findProperty("stashVersionName") as String?) ?: "1.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // Phones only: the speech engine's native code is ~26 MB per ABI.
         ndk {
             abiFilters += "arm64-v8a"
+        }
+    }
+
+    // The Stash release key, from Gradle properties (CI: ORG_GRADLE_PROJECT_STASH_UPLOAD_*).
+    // Without them a local release build is left unsigned rather than signed with another key.
+    val uploadStore = findProperty("STASH_UPLOAD_STORE_FILE") as String?
+    val releaseSigning = uploadStore?.let { store ->
+        signingConfigs.create("release") {
+            storeFile = file(store)
+            storePassword = findProperty("STASH_UPLOAD_STORE_PASSWORD") as String?
+            keyAlias = findProperty("STASH_UPLOAD_KEY_ALIAS") as String?
+            keyPassword = findProperty("STASH_UPLOAD_KEY_PASSWORD") as String?
         }
     }
 
@@ -53,6 +66,7 @@ android {
             versionNameSuffix = "-debug"
         }
         release {
+            signingConfig = releaseSigning
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

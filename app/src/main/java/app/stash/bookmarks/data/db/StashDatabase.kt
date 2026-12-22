@@ -277,6 +277,32 @@ class StashDatabase(
     companion object {
         fun newId(): String = java.util.UUID.randomUUID().toString()
 
+        /**
+         * The React Native app (expo-sqlite) kept its database in `files/SQLite/`; this app opens
+         * it from `databases/`. Same package and signing key, so an update from the RN release
+         * lands here with the old data on disk: move it (with its WAL and SHM files) before the
+         * first open, so the update keeps the user's stash instead of starting empty.
+         * Does nothing once `databases/stash.db` exists. Files and thumbs already share a layout.
+         */
+        fun adoptLegacyDatabase(context: Context, name: String = Migrations.DB_FILE_NAME) {
+            val target = context.getDatabasePath(name)
+            if (target.exists()) return
+            val legacy = java.io.File(context.filesDir, "SQLite/$name")
+            if (!legacy.exists()) return
+            val suffixes = listOf("", "-wal", "-shm")
+            runCatching {
+                target.parentFile?.mkdirs()
+                for (suffix in suffixes) {
+                    val src = java.io.File(legacy.path + suffix)
+                    if (src.exists()) src.copyTo(java.io.File(target.path + suffix), overwrite = true)
+                }
+                // Copy first, delete after: a crash mid-way leaves the old copy to retry from.
+                for (suffix in suffixes) java.io.File(legacy.path + suffix).delete()
+            }.onFailure {
+                for (suffix in suffixes) java.io.File(target.path + suffix).delete()
+            }
+        }
+
         private const val SCHEMA_KEY = "kt_schema_version"
 
         private fun storedSchemaVersion(db: SupportSQLiteDatabase): Int? =

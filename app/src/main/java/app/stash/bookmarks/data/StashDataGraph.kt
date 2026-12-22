@@ -19,7 +19,10 @@ class StashDataGraph private constructor(
     settingsStore: SettingsStore,
     onHtmlBookmarksImported: (suspend () -> Unit)? = null,
 ) {
-    val database: StashDatabase = StashDatabase(context.applicationContext)
+    val database: StashDatabase = run {
+        StashDatabase.adoptLegacyDatabase(context.applicationContext)
+        StashDatabase(context.applicationContext)
+    }
     val fileStorage: FileStorage = FileStorage(context.applicationContext)
     val repository: StashRepository = StashRepository(database, fileStorage)
     val backupManager: BackupManager = BackupManager(repository, fileStorage, onHtmlBookmarksImported)

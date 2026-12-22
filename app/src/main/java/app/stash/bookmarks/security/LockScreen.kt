@@ -1,5 +1,6 @@
 package app.stash.bookmarks.security
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -60,7 +61,7 @@ fun LockScreenOverlay(
     val lockedState by lockManager.locked.collectAsState()
     val locked = lockedState && settings.appLock
 
-    val activity = LocalContext.current as? FragmentActivity
+    val activity = LocalActivity.current as? FragmentActivity
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
 
