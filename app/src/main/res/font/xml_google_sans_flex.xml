@@ -1,0 +1,6 @@
+<font-family xmlns:app="http://schemas.android.com/apk/res-auto">
+  <font app:font="@font/google_sans_flex_regular" app:fontStyle="normal" app:fontWeight="400" app:fontVariationSettings="'wght' 400"/>
+  <font app:font="@font/google_sans_flex_medium" app:fontStyle="normal" app:fontWeight="500" app:fontVariationSettings="'wght' 500"/>
+  <font app:font="@font/google_sans_flex_semi_bold" app:fontStyle="normal" app:fontWeight="600" app:fontVariationSettings="'wght' 600"/>
+  <font app:font="@font/google_sans_flex_bold" app:fontStyle="normal" app:fontWeight="700" app:fontVariationSettings="'wght' 700"/>
+</font-family>

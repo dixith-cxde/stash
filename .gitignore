@@ -58,3 +58,9 @@ CLAUDE.md
 AGENTS.md
 *.apk
 **.apk
+
+# Kotlin/Gradle port
+.gradle/
+/build/
+app/build/
+local.properties
