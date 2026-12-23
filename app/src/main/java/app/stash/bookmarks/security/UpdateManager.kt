@@ -139,7 +139,11 @@ class UpdateManager(context: Context) {
             if (code !in 200..299) throw IllegalStateException("GitHub answered $code")
             val body = conn.inputStream.bufferedReader().use { it.readText() }
             val r = json.decodeFromString(GhRelease.serializer(), body)
-            val apk = r.assets.firstOrNull { it.name.lowercase().endsWith(".apk") }
+            // The release APK, never the debug one published beside it for phone tests.
+            val apk = r.assets.firstOrNull { a ->
+                val n = a.name.lowercase()
+                n.endsWith(".apk") && !n.endsWith("-debug.apk")
+            }
             Release(
                 version = r.tagName.replace(Regex("^v", RegexOption.IGNORE_CASE), ""),
                 notes = r.body.orEmpty(),

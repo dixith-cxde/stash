@@ -59,6 +59,15 @@ android {
         }
     }
 
+    // Debug builds use this checked-in key (Android's standard debug credentials, not a secret),
+    // so each CI debug build updates the one on the phone instead of needing an uninstall.
+    signingConfigs.getByName("debug") {
+        storeFile = file("debug.keystore")
+        storePassword = "android"
+        keyAlias = "androiddebugkey"
+        keyPassword = "android"
+    }
+
     buildTypes {
         // Debug installs beside the release app (its own id and data), for phone tests.
         debug {

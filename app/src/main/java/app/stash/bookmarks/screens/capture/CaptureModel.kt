@@ -4,6 +4,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.stash.bookmarks.data.model.BookmarkType
@@ -80,6 +81,15 @@ internal class CaptureFormState(
     var groupFiles by mutableStateOf(true)
     var groupName by mutableStateOf("")
     var tagIds by mutableStateOf(emptyList<String>())
+
+    /** Titles typed for picked files, by file path. Empty or missing: the file's own name. */
+    val fileTitles = mutableStateMapOf<String, String>()
+
+    /** The draft as it is saved: with the typed title, when there is one. */
+    fun titled(f: CaptureDraft.BookmarkDraft): CaptureDraft.BookmarkDraft {
+        val typed = f.file?.path?.let { fileTitles[it] }?.trim().orEmpty()
+        return if (typed.isEmpty()) f else f.copy(title = typed)
+    }
 
     /** Why Save can't run yet, in words for the user; null when it can. */
     fun missing(): String? {
@@ -211,7 +221,7 @@ internal suspend fun saveCapture(
                 fileOpts = opts.copy(dirId = dir)
             }
             for (f in form.files) {
-                val r = saveEngine.saveDraft(f, fileOpts)
+                val r = saveEngine.saveDraft(form.titled(f), fileOpts)
                 bookmarkIds += r.id
                 viewId = r.id
             }

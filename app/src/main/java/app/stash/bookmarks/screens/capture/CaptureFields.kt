@@ -576,11 +576,17 @@ internal fun FileFields(form: CaptureFormState) {
         }
         form.files.forEachIndexed { i, f ->
             val file = f.file ?: return@forEachIndexed
-            androidx.compose.runtime.key("${f.title}-$i") {
+            // Keyed by the file, not its title: typing a title must not swap the row (and its focus).
+            androidx.compose.runtime.key("${file.path}-$i") {
                 FileRow(
                     draft = f,
                     file = file,
-                    onRemove = { form.files = form.files.filterIndexed { j, _ -> j != i } },
+                    title = form.fileTitles[file.path].orEmpty(),
+                    onTitle = { form.fileTitles[file.path] = it.take(120) },
+                    onRemove = {
+                        form.files = form.files.filterIndexed { j, _ -> j != i }
+                        if (form.files.none { it.file?.path == file.path }) form.fileTitles.remove(file.path)
+                    },
                 )
             }
         }
@@ -588,7 +594,13 @@ internal fun FileFields(form: CaptureFormState) {
 }
 
 @Composable
-private fun FileRow(draft: CaptureDraft.BookmarkDraft, file: IncomingFile, onRemove: () -> Unit) {
+private fun FileRow(
+    draft: CaptureDraft.BookmarkDraft,
+    file: IncomingFile,
+    title: String,
+    onTitle: (String) -> Unit,
+    onRemove: () -> Unit,
+) {
     val colors = StashTheme.colors
     val glyph = when (draft.type) {
         BookmarkType.PDF -> "PDF"
@@ -623,14 +635,38 @@ private fun FileRow(draft: CaptureDraft.BookmarkDraft, file: IncomingFile, onRem
             )
         }
         Column(modifier = Modifier.weight(1f)) {
-            StashText(
-                text = draft.title,
-                variant = StashTypeVariant.LabelLargeEmphasized,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            // Optional title: the file's own name shows until one is typed, and is used if none is.
+            StashInput(
+                value = title,
+                onValueChange = onTitle,
+                singleLine = true,
+                textStyle = StashTypeVariant.LabelLargeEmphasized.resolve().copy(color = colors.onSurface),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = "Title for ${draft.title} (optional)" },
+                decorationBox = { inner ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (title.isEmpty()) {
+                                StashText(
+                                    text = draft.title,
+                                    variant = StashTypeVariant.LabelLargeEmphasized,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            inner()
+                        }
+                        if (title.isEmpty()) Ico(IconName.Edit, size = 16.dp, tint = colors.onSurfaceVariant)
+                    }
+                },
             )
             StashText(
-                text = meta,
+                text = if (title.isBlank()) meta else "${draft.title} · $meta",
                 variant = StashTypeVariant.BodySmall,
                 color = colors.onSurfaceVariant,
                 maxLines = 1,
