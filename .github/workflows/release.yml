@@ -191,18 +191,6 @@ jobs:
           fi
           cp "$apk" "stash-v$VERSION.apk"
 
-      - name: Build debug APK
-        # For phone tests: installs beside the release app (app.stash.bookmarks.debug, its own
-        # data) and its WebViews can be inspected. Signed with the runner's throwaway debug key.
-        if: steps.version.outputs.skip != 'true'
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-          ORG_GRADLE_PROJECT_stashVersionName: ${{ steps.version.outputs.version }}
-          ORG_GRADLE_PROJECT_stashVersionCode: ${{ steps.version.outputs.code }}
-        run: |
-          ./gradlew :app:assembleDebug --stacktrace
-          cp app/build/outputs/apk/debug/app-debug.apk "stash-v$VERSION-debug.apk"
-
       - name: Publish release
         if: steps.version.outputs.skip != 'true'
         env:
@@ -218,7 +206,6 @@ jobs:
             echo
             echo "## Install"
             echo "Download \`stash-v$VERSION.apk\` below, or use Settings → Check for updates in Stash."
-            echo "\`stash-v$VERSION-debug.apk\` is a debug build for testing; it installs as a separate app."
           } > notes.md
-          # Release APK first: Stash's updater (before 1.14) takes the first .apk it finds.
-          gh release create "$TAG" "stash-v$VERSION.apk" "stash-v$VERSION-debug.apk" --target "$GITHUB_SHA" --title "v$VERSION" --notes-file notes.md --latest
+          # Only the signed release APK goes on a release: never a debug build.
+          gh release create "$TAG" "stash-v$VERSION.apk" --target "$GITHUB_SHA" --title "v$VERSION" --notes-file notes.md --latest
