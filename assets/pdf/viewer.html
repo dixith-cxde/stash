@@ -88,6 +88,7 @@
   var pages = []; // { el, w, h, page, base, text, detail, rendering, scale }
   var highlights = cfg.highlights || []; // [{ page (1-based), text }]
   var current = -1;
+  var TEXT_SCALE = 2; // smallest scale the text layer is laid out at (see renderPage)
 
   lib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(
     new Blob([document.getElementById('pdf-worker').textContent], { type: 'text/javascript' })
@@ -161,12 +162,19 @@
         p.el.innerHTML = '';
         p.el.appendChild(canvas);
         p.base = canvas;
+        // The text layer is laid out at TEXT_SCALE or more and shrunk back with a transform.
+        // At phone scale (~0.6) most text would be under 8px, and Android WebView bumps
+        // small text up to its minimum font size. The invisible spans then come out bigger
+        // than the words on the canvas, and the selection is drawn in the wrong place.
+        // Large spans also measure more exactly, so pdf.js's scaleX fit is tighter.
+        var ts = Math.max(cssScale, TEXT_SCALE);
         var text = document.createElement('div');
         text.className = 'textLayer';
-        text.style.setProperty('--scale-factor', String(cssScale));
+        text.style.setProperty('--scale-factor', String(ts));
+        if (ts !== cssScale) text.style.transform = 'scale(' + (cssScale / ts) + ')';
         p.el.appendChild(text);
         p.text = text;
-        var tvp = page.getViewport({ scale: cssScale });
+        var tvp = page.getViewport({ scale: ts });
         var divs = [];
         return lib.renderTextLayer({ textContentSource: page.streamTextContent(), container: text, viewport: tvp, textDivs: divs }).promise.then(function () {
           var end = document.createElement('div');
@@ -278,12 +286,27 @@
 
   // --- Selection and highlights ---------------------------------------------------------
   var lastSel = null;
+  /**
+   * While text is selected, the page's endOfContent block covers its whole text layer (under
+   * the spans), as in pdf.js's own viewer. Dragging a handle over a gap between lines then
+   * stays on that page instead of jumping to the end of the text.
+   */
+  function activateEnd(layer) {
+    document.querySelectorAll('.textLayer .endOfContent.active').forEach(function (e) {
+      if (e.parentNode !== layer) e.classList.remove('active');
+    });
+    var end = layer && layer.querySelector('.endOfContent');
+    if (end) end.classList.add('active');
+  }
+
   document.addEventListener('selectionchange', function () {
     var s = window.getSelection();
     var text = s ? s.toString() : '';
+    if (!s || !s.rangeCount || s.isCollapsed) activateEnd(null);
     if (!text.trim() || !s.rangeCount) return;
     var range = s.getRangeAt(0);
     var node = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
+    activateEnd(node && node.closest ? node.closest('.textLayer') : null);
     var pageEl = node && node.closest ? node.closest('.page') : null;
     if (!pageEl) return;
     lastSel = { page: Number(pageEl.dataset.page), text: text, range: range.cloneRange() };

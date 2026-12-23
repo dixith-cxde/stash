@@ -96,6 +96,10 @@ internal class PdfWebView(
         settings.builtInZoomControls = true
         settings.displayZoomControls = false
         settings.textZoom = 100
+        // pdf.js's text layer is invisible text sized to sit exactly over the canvas. The
+        // WebView's 8px floor would enlarge small text and draw the selection off the words.
+        settings.minimumFontSize = 1
+        settings.minimumLogicalFontSize = 1
         settings.domStorageEnabled = true
         val loader = WebViewAssetLoader.Builder()
             .addPathHandler("/viewer/", ViewerHandler(context, boot))
